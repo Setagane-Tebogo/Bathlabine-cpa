@@ -7,34 +7,23 @@
   <link rel="stylesheet" href="./login-preview.css">
 </head>
 <body>
-  <main class="login-layout">
-    <section class="welcome">
-      <div class="brand"><span class="mark">B</span><div><strong>Bathlabine</strong><small>CPA workspace</small></div></div>
-      <div class="welcome-copy">
-        <span class="eyebrow">COMMUNITY MANAGEMENT</span>
-        <h1>Bathlabine CPA</h1>
-        <p>Community records, documents and payments in one workspace.</p>
-      </div>
-      <small class="footer">Community workspace · Hosted sign-in</small>
-    </section>
-    <section class="form-side">
-      <div class="card">
-        <span class="pill">● &nbsp; Secure workspace</span>
-        <h2>Welcome back</h2>
-        <p id="loginIntro">Sign in to your Bathlabine workspace.</p>
-        <form class="fields" id="demoLogin">
-          <label class="field" for="email">Email address
-            <input class="mock-input" id="email" name="email" type="email" autocomplete="email" placeholder="name@example.com" required>
-          </label>
-          <label class="field" for="password">Password
-            <input class="mock-input" id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter a password" minlength="6" required>
-          </label>
-          <button class="demo-button" id="submitButton" type="submit">Sign in <span>→</span></button>
-        </form>
-        <p class="error" id="loginError" role="alert" aria-live="polite"></p>
-        <p class="note" id="loginNote">Your account is secured by Supabase authentication. Workspace access is granted by an administrator.</p>
-        <button class="mode-button" id="modeButton" type="button">Create an account</button>
-      </div>
+  <main class="login-page">
+    <section class="card" aria-labelledby="loginTitle">
+      <div class="brand"><span class="mark">B</span><div><strong>Bathlabine</strong><small>CPA community records</small></div></div>
+      <h1 id="loginTitle">Sign in</h1>
+      <p id="loginIntro">Sign in to manage community records.</p>
+      <form class="fields" id="demoLogin">
+        <label class="field" for="email">Email address
+          <input class="mock-input" id="email" name="email" type="email" autocomplete="email" placeholder="name@example.com" required>
+        </label>
+        <label class="field" for="password">Password
+          <input class="mock-input" id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" minlength="6" required>
+        </label>
+        <button class="demo-button" id="submitButton" type="submit">Sign in</button>
+      </form>
+      <p class="error" id="loginError" role="alert" aria-live="polite"></p>
+      <p class="note" id="loginNote">New accounts need approval before they can access shared records.</p>
+      <button class="mode-button" id="modeButton" type="button">Create an account</button>
     </section>
   </main>
   <script>
@@ -53,10 +42,11 @@
       mode = mode === 'signin' ? 'signup' : 'signin';
       password.minLength = mode === 'signup' ? 8 : 6;
       password.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
-      submitButton.firstChild.textContent = mode === 'signup' ? 'Create account ' : 'Sign in ';
+      submitButton.textContent = mode === 'signup' ? 'Create account' : 'Sign in';
+      document.getElementById('loginTitle').textContent = mode === 'signup' ? 'Create account' : 'Sign in';
       document.getElementById('loginIntro').textContent = mode === 'signup'
-        ? 'Create an account for your Bathlabine workspace.'
-        : 'Sign in to your Bathlabine workspace.';
+        ? 'Create an account to request access to the shared records.'
+        : 'Sign in to manage community records.';
       modeButton.textContent = mode === 'signup' ? 'Back to sign in' : 'Create an account';
       showError('');
       error.classList.remove('success');
