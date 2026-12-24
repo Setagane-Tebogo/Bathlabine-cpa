@@ -7,5 +7,8 @@
     "build": "node build.js",
     "start": "node --env-file-if-exists=.env build.js && node --env-file-if-exists=.env serve.js"
   },
+  "dependencies": {
+    "fflate": "0.8.4"
+  },
   "engines": { "node": ">=24" }
 }

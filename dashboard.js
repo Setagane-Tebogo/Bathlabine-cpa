@@ -3,13 +3,15 @@
                                                                                                                      
                                                                               
                                                                    
+const fflate = (window                                                                                                                                     ).fflate;
 const today = ()         => {
   const d = new Date();
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 };
 const uid = ()         => globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);
 let state            = {members:[],payments:[],revision:0};
-let page = 'overview';
+const requestedPage = location.pathname.replace(/\/+$/,'').split('/').pop() || 'overview';
+let page = ['overview','members','payments','documents'].includes(requestedPage) ? requestedPage : 'overview';
 let editing                = null;
 let busy = false;
 let workspaceReady = false;
@@ -21,6 +23,7 @@ const paymentForm = el                 ('paymentForm');
 const inviteForm = el                 ('inviteForm');
 const inviteDialog = el                   ('inviteDialog');
 const inviteStatus = el                      ('inviteStatus');
+const reportNotice = el                      ('reportNotice');
 const search = el                  ('search');
 const filter = el                   ('filter');
 function formField(form                 , name        )                   { return form.elements.namedItem(name)                    ; }
@@ -131,7 +134,7 @@ function render()       {
   el('unpaid').textContent = String(state.members.length-paid);
   const percent = state.members.length ? Math.round(paid/state.members.length*100) : 0;
   el('percent').textContent = percent+'%'; el('bar').style.width = percent+'%';
-  el('progressText').textContent = paid+' of '+state.members.length+' members marked paid.';
+  el('progressText').textContent = paid+' of '+state.members.length+' members paid.';
   const wards = el('wards'); wards.replaceChildren();
   const counts = new Map               ();
   for (const m of state.members) counts.set(m.ward,(counts.get(m.ward)||0)+1);
@@ -186,6 +189,72 @@ function render()       {
 function docLabel(kind        )         { return kind === 'idDoc' ? 'ID document' : kind === 'affidavit' ? 'Affidavit' : 'Letter'; }
 function download(doc     )       {
   const a = document.createElement('a'); a.href = doc.data; a.download = doc.name; a.click();
+}
+function xmlEscape(value        )         {
+  return value
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'')
+    .replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[char] || char));
+}
+function excelColumn(index        )         {
+  let value = index+1;
+  let name = '';
+  while (value) {
+    value--;
+    name = String.fromCharCode(65+value%26)+name;
+    value = Math.floor(value/26);
+  }
+  return name;
+}
+function worksheetXml(rows                     )         {
+  const lastColumn = excelColumn(rows[0].length-1);
+  const sheetRows = rows.map((row,rowIndex)=>{
+    const cells = row.map((value,columnIndex)=>{
+      const ref = excelColumn(columnIndex)+(rowIndex+1);
+      if (typeof value === 'number' && Number.isFinite(value)) return `<c r="${ref}"><v>${value}</v></c>`;
+      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(String(value))}</t></is></c>`;
+    }).join('');
+    return `<row r="${rowIndex+1}">${cells}</row>`;
+  }).join('');
+  const filter = rows.length>1 ? `<autoFilter ref="A1:${lastColumn}${rows.length}"/>` : '';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><dimension ref="A1:${lastColumn}${rows.length}"/><sheetData>${sheetRows}</sheetData>${filter}<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>`;
+}
+function exportReport()       {
+  try {
+    const members                      = [
+      ['Member name','ID number','Phone','Ward','Payment status'],
+      ...state.members.map(member=>[member.name,member.idNumber,member.phone,member.ward,member.paid?'Paid':'Unpaid'])
+    ];
+    const payments                      = [
+      ['Member name','Date','Amount','Reference','Status'],
+      ...[...state.payments].reverse().map(payment=>[
+        memberName(payment.member),payment.date,payment.amount ?? '',payment.note,payment.reversed?'Reversed':'Recorded'
+      ])
+    ];
+    const contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>';
+    const rootRelationships = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+    const workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Members" sheetId="1" r:id="rId1"/><sheet name="Payments" sheetId="2" r:id="rId2"/></sheets></workbook>';
+    const workbookRelationships = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>';
+    const workbookBytes = fflate.zipSync({
+      '[Content_Types].xml':fflate.strToU8(contentTypes),
+      '_rels/.rels':fflate.strToU8(rootRelationships),
+      'xl/workbook.xml':fflate.strToU8(workbook),
+      'xl/_rels/workbook.xml.rels':fflate.strToU8(workbookRelationships),
+      'xl/worksheets/sheet1.xml':fflate.strToU8(worksheetXml(members)),
+      'xl/worksheets/sheet2.xml':fflate.strToU8(worksheetXml(payments))
+    },{level:6});
+    const url = URL.createObjectURL(new Blob([workbookBytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Bathlabine_CPA_Report_'+today()+'.xlsx';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    reportNotice.hidden = true;
+  } catch (error) {
+    reportNotice.textContent = error instanceof Error ? 'Could not create the Excel report: '+error.message : 'Could not create the Excel report.';
+    reportNotice.hidden = false;
+  }
 }
 function detail(m        )       {
   el('detailTitle').textContent = m.name;
@@ -271,20 +340,28 @@ paymentForm.addEventListener('submit',event => {
 });
 function navigate(next        )       {
   page = next; const title = next[0].toUpperCase()+next.slice(1);
-  document.querySelectorAll                   ('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===next));
-  el('crumb').textContent = title; el('pageTitle').textContent = next==='overview' ? 'Member overview' : title;
-  el('subtitle').textContent = next==='payments' ? 'Review payment records and collection activity.' : next==='documents' ? 'Browse member document attachments.' : 'Your community records and payment activity at a glance.';
+  document.querySelectorAll                   ('.nav').forEach(link=>{
+    const active = link.dataset.page===next;
+    link.classList.toggle('active',active);
+    if (active) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  });
+  el('crumb').textContent = title; el('pageTitle').textContent = next==='overview' ? 'Overview' : title;
+  el('subtitle').textContent = next==='payments' ? 'Payment records and collection activity.' : next==='documents' ? 'Member document attachments.' : next==='members' ? 'Member details and payment status.' : 'Manage member and payment records.';
   el('stats').hidden = next!=='overview'; el('insights').hidden = next!=='overview';
+  el('recordsPanel').hidden = next==='overview';
+  el                   ('downloadReport').disabled = !workspaceReady;
+  reportNotice.hidden = true;
   el('panelTitle').textContent = next==='payments' ? 'Payment history' : next==='documents' ? 'Document library' : 'Member directory';
   el('panelDesc').textContent = next==='payments' ? 'Recorded payments and status changes.' : next==='documents' ? 'Files attached to member records.' : 'Browse and manage community records.';
-  const add = el                   ('add'); add.hidden = false; add.textContent = next==='documents' ? '＋ Upload document' : next==='payments' ? '＋ Record payment' : '＋ Add member';
+  const add = el                   ('add'); add.hidden = next==='overview'; add.textContent = next==='documents' ? '＋ Upload document' : next==='payments' ? '＋ Record payment' : '＋ Add member';
   add.disabled = !workspaceReady;
   filter.hidden = next==='payments' || next==='documents'; filter.value = 'all'; search.value = '';
   search.placeholder = 'Search '+(next==='payments'?'payments':next==='documents'?'documents':'members'); render();
 }
-document.querySelectorAll                   ('.nav').forEach(b=>b.onclick=()=>navigate(b.dataset.page || 'overview'));
 document.querySelectorAll                   ('[data-close]').forEach(b=>b.onclick=()=>el                   (b.dataset.close || '').close());
 el('add').onclick = () => page==='documents' ? uploadDocument() : page==='payments' ? payment() : edit();
+el                   ('downloadReport').onclick = exportReport;
 search.addEventListener('input',render); filter.addEventListener('change',render);
 el                   ('inviteUsers').onclick = () => {
   inviteForm.reset();
@@ -339,6 +416,6 @@ async function start()                {
   } catch (error) {
     el('notice').textContent = error instanceof Error ? error.message : 'Could not load the hosted workspace.';
   }
-  navigate('overview');
+  navigate(page);
 }
 void start();

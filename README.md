@@ -24,6 +24,7 @@ The Render free web service is suitable for testing and may sleep when idle. Sup
 
 For development only, create `.env` from `.env.example`, set the four server variables listed above, install Node.js 24 or newer, and run:
 
+       npm install
        npm start
 
 Open http://localhost:3000.
@@ -44,6 +45,8 @@ The database stores members, payments, and documents in separate tables. Row-lev
 
 ## Included
 
+- Separate Overview, Members, Payments, and Documents pages
+- Downloadable Excel workbook with Members and Payments sheets
 - Member registration, details, editing, deletion and search
 - Ward breakdown and payment progress
 - Paid and unpaid status, payment records and history

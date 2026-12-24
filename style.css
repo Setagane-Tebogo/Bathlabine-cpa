@@ -25,3 +25,21 @@ dialog{border-radius:8px}
 .invite-status{font-size:13px;margin:12px 0}
 .invite-status[data-state="success"]{color:#29663b}
 .invite-status[data-state="error"]{color:#96443b}
+.nav{text-decoration:none}
+.eyebrow,.section-label{color:#61746b;font-size:12px;font-weight:600;letter-spacing:0}
+h1{font-size:clamp(28px,3vw,34px);font-weight:650;letter-spacing:-.4px}
+.stats article,.insight,.panel{border-radius:3px;box-shadow:none}
+.stats article{padding:16px 18px}
+.stat-icon{display:none}
+.badge,.count{background:transparent}
+.intro-actions{position:absolute;right:0;bottom:24px;display:flex;align-items:center;gap:8px}
+.intro-actions .primary,.intro-actions .secondary{position:static;margin:0}
+.secondary{border:1px solid #cdd8d0;border-radius:4px;background:white;color:#244f40;padding:11px 15px;font-weight:600}
+.secondary:hover{background:#edf3ee}
+.secondary:disabled{color:#84938a;background:#f2f4f2;cursor:not-allowed}
+.report-status{margin-top:8px;font-size:13px;color:#96443b}
+.nav.active{background:#254f41}
+.nav:hover{background:#244b3e}
+.panel-head{padding-top:18px}
+@media(max-width:950px){.intro-actions{position:static;margin-top:12px}.intro-actions .primary,.intro-actions .secondary{position:static}}
+@media(max-width:600px){.intro-actions{display:flex;flex-wrap:wrap}.intro-actions button{flex:1}}

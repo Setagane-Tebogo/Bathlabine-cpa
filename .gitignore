@@ -1,4 +1,5 @@
 .env
+node_modules/
 bathlabine-demo.sqlite
 bathlabine-demo.sqlite-shm
 bathlabine-demo.sqlite-wal

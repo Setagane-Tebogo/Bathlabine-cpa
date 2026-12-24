@@ -21,10 +21,10 @@
     <div class="brand"><div class="mark">B</div><div><strong>Bathlabine</strong><small>CPA workspace</small></div></div>
     <div class="nav-label">WORKSPACE</div>
     <nav aria-label="Main navigation">
-      <button class="nav active" data-page="overview"><svg><use href="#i-grid"/></svg> Overview</button>
-      <button class="nav" data-page="members"><svg><use href="#i-users"/></svg> Members</button>
-      <button class="nav" data-page="payments"><svg><use href="#i-wallet"/></svg> Payments</button>
-      <button class="nav" data-page="documents"><svg><use href="#i-file"/></svg> Documents</button>
+      <a class="nav" data-page="overview" href="./overview"><svg><use href="#i-grid"/></svg> Overview</a>
+      <a class="nav" data-page="members" href="./members"><svg><use href="#i-users"/></svg> Members</a>
+      <a class="nav" data-page="payments" href="./payments"><svg><use href="#i-wallet"/></svg> Payments</a>
+      <a class="nav" data-page="documents" href="./documents"><svg><use href="#i-file"/></svg> Documents</a>
     </nav>
     <div class="sidebar-bottom"><div class="avatar">BC</div><div><strong>CPA workspace</strong><small>Shared records</small></div></div>
   </aside>
@@ -32,9 +32,13 @@
     <header class="top"><span>Workspace <b>/</b> <strong id="crumb">Overview</strong></span><span class="top-actions"><span class="badge">Shared workspace</span><button class="logout" id="inviteUsers" type="button" hidden>Invite user</button><button class="logout" id="logout" type="button">Sign out</button></span></header>
     <section class="intro">
       <div class="eyebrow">Community records</div>
-      <h1 id="pageTitle">Member overview</h1>
-      <p id="subtitle">Members, payments and documents.</p>
-      <button class="primary" id="add">＋ Add member</button>
+      <h1 id="pageTitle">Overview</h1>
+      <p id="subtitle">Manage member and payment records.</p>
+      <div class="intro-actions">
+        <button class="secondary" id="downloadReport" type="button" disabled>Download Excel</button>
+        <button class="primary" id="add">＋ Add member</button>
+      </div>
+      <p class="report-status" id="reportNotice" role="status" aria-live="polite" hidden></p>
     </section>
     <section class="stats" id="stats" aria-label="Community statistics">
       <article><span class="stat-icon"><svg><use href="#i-users"/></svg></span><div><small>Total members</small><strong id="total">0</strong></div></article>
@@ -42,13 +46,13 @@
       <article><span class="stat-icon amber"><svg><use href="#i-clock"/></svg></span><div><small>Unpaid members</small><strong id="unpaid">0</strong></div></article>
     </section>
     <section class="insights" id="insights">
-      <article class="insight"><div class="section-label">PAYMENT OVERVIEW</div><h2>Collection progress</h2>
+      <article class="insight"><h2>Payment status</h2>
         <div class="progress-line"><strong id="percent">0%</strong><span>members paid</span></div>
         <div class="track"><div id="bar"></div></div><p id="progressText"></p>
       </article>
-      <article class="insight"><div class="section-label">COMMUNITY BREAKDOWN</div><h2>Members by ward</h2><div id="wards"></div></article>
+      <article class="insight"><h2>Members by ward</h2><div id="wards"></div></article>
     </section>
-    <section class="panel">
+    <section class="panel" id="recordsPanel">
       <div class="panel-head"><div><h2 id="panelTitle">Member directory</h2><p id="panelDesc">Browse and manage community records.</p></div><span class="count" id="count"></span></div>
       <div class="filters"><label class="search"><svg><use href="#i-search"/></svg><input id="search" placeholder="Search members" aria-label="Search records"></label>
       <select id="filter" aria-label="Payment status"><option value="all">All statuses</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option></select></div>
@@ -96,6 +100,7 @@
     <p class="invite-status" id="inviteStatus" role="status" aria-live="polite" hidden></p>
     <button class="primary" type="submit">Send invitation</button>
   </form></dialog>
+  <script defer src="./fflate.js"></script>
   <script defer src="./dashboard.js"></script>
 </body>
 </html>

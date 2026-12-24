@@ -8,8 +8,13 @@ const adminUserId = process.env.ADMIN_USER_ID?.trim().toLowerCase();
 const files = {
   '/': ['login-preview.html', 'text/html'],
   '/index.html': ['index.html', 'text/html'],
+  '/overview': ['index.html', 'text/html'],
+  '/members': ['index.html', 'text/html'],
+  '/payments': ['index.html', 'text/html'],
+  '/documents': ['index.html', 'text/html'],
   '/style.css': ['style.css', 'text/css'],
   '/dashboard.js': ['dashboard.js', 'text/javascript'],
+  '/fflate.js': ['./node_modules/fflate/umd/index.js', 'text/javascript'],
   '/login-preview.html': ['login-preview.html', 'text/html'],
   '/login-preview.css': ['login-preview.css', 'text/css']
 };
