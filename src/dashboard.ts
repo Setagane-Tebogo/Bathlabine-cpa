@@ -2,6 +2,8 @@ type Doc = { name: string; data: string };
 type Member = { key: string; name: string; idNumber: string; phone: string; ward: string; paid: boolean; docs: Record<string, Doc> };
 type Payment = { key: string; member: string; amount: number | null; date: string; note: string; reversed: boolean };
 type Workspace = { members: Member[]; payments: Payment[]; revision: number };
+type WorkspaceRole = 'admin' | 'user';
+type WorkspaceUser = { id: string; email: string; displayName: string; role: WorkspaceRole; emailConfirmed: boolean; lastSignInAt: string | null; isAdmin: boolean; isPrimaryAdmin: boolean; isCurrentUser: boolean };
 type AuthSession = { access_token: string; refresh_token: string };
 const fflate = (window as Window & {fflate:{strToU8(value:string):Uint8Array;zipSync(files:Record<string,Uint8Array>,options?:{level?:number}):Uint8Array}}).fflate;
 const today = (): string => {
@@ -10,11 +12,17 @@ const today = (): string => {
 };
 const uid = (): string => globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);
 let state: Workspace = {members:[],payments:[],revision:0};
+let workspaceUsers: WorkspaceUser[] = [];
 const requestedPage = location.pathname.replace(/\/+$/,'').split('/').pop() || 'overview';
-let page = ['overview','members','payments','documents'].includes(requestedPage) ? requestedPage : 'overview';
+let page = ['overview','members','payments','documents','users'].includes(requestedPage) ? requestedPage : 'overview';
 let editing: string | null = null;
+let editingUserId: string | null = null;
+let editingPaymentId: string | null = null;
 let busy = false;
 let workspaceReady = false;
+let isWorkspaceAdmin = false;
+let currentPage = 1;
+const pageSize = 25;
 let authSession: AuthSession | null = null;
 function el<T extends HTMLElement>(id: string): T { return document.getElementById(id) as T; }
 const editor = el<HTMLDialogElement>('editor');
@@ -23,6 +31,10 @@ const paymentForm = el<HTMLFormElement>('paymentForm');
 const inviteForm = el<HTMLFormElement>('inviteForm');
 const inviteDialog = el<HTMLDialogElement>('inviteDialog');
 const inviteStatus = el<HTMLParagraphElement>('inviteStatus');
+const userEditForm = el<HTMLFormElement>('userEditForm');
+const userEditDialog = el<HTMLDialogElement>('userEditDialog');
+const userEditStatus = el<HTMLParagraphElement>('userEditStatus');
+const userListStatus = el<HTMLParagraphElement>('userListStatus');
 const reportNotice = el<HTMLParagraphElement>('reportNotice');
 const search = el<HTMLInputElement>('search');
 const filter = el<HTMLSelectElement>('filter');
@@ -92,10 +104,30 @@ async function loadAdminControls(): Promise<void> {
       notice.hidden = false;
       return;
     }
-    el<HTMLButtonElement>('inviteUsers').hidden = result.isAdmin !== true;
+    isWorkspaceAdmin = result.isAdmin === true;
+    el<HTMLAnchorElement>('usersNav').hidden = !isWorkspaceAdmin;
+    el<HTMLButtonElement>('inviteUsers').hidden = !isWorkspaceAdmin || page !== 'users';
+    if (!isWorkspaceAdmin && page === 'users') {
+      notice.textContent = 'Only the administrator can manage user accounts.';
+      notice.hidden = false;
+    }
   } catch (error) {
     notice.textContent = error instanceof Error ? 'User administration is unavailable: '+error.message : 'User administration is unavailable.';
     notice.hidden = false;
+  }
+}
+async function loadUsers(): Promise<void> {
+  userListStatus.textContent = 'Loading users…';
+  userListStatus.hidden = false;
+  try {
+    const response = await apiFetch('./api/admin/users');
+    const result = await response.json().catch(() => ({})) as WorkspaceUser[] | {error?:string};
+    if (!response.ok) throw new Error(!Array.isArray(result) ? result.error || 'Could not load users.' : 'Could not load users.');
+    if (!Array.isArray(result)) throw new Error('The server returned an invalid user list.');
+    workspaceUsers = result;
+    userListStatus.hidden = true;
+  } catch (error) {
+    userListStatus.textContent = error instanceof Error ? error.message : 'Could not load users.';
   }
 }
 async function persist(): Promise<void> {
@@ -128,6 +160,18 @@ function action(label: string, callback: () => void, extra = ''): HTMLButtonElem
   const b = document.createElement('button'); b.className = 'action '+extra; b.textContent = label; b.onclick = callback; return b;
 }
 function memberName(key: string): string { return state.members.find(m=>m.key===key)?.name || 'Former member'; }
+function pageRows<T>(records: T[]): T[] {
+  const pageCount = Math.max(1,Math.ceil(records.length/pageSize));
+  currentPage = Math.min(currentPage,pageCount);
+  const start = (currentPage-1)*pageSize;
+  const end = Math.min(start+pageSize,records.length);
+  el('foot').textContent = records.length ? `Showing ${start+1}-${end} of ${records.length} records` : 'Showing 0 records';
+  el('pagination').hidden = pageCount<=1;
+  el<HTMLButtonElement>('previousPage').disabled = currentPage<=1;
+  el<HTMLButtonElement>('nextPage').disabled = currentPage>=pageCount;
+  el('pageIndicator').textContent = `Page ${currentPage} of ${pageCount}`;
+  return records.slice(start,start+pageSize);
+}
 function render(): void {
   const paid = state.members.filter(m=>m.paid).length;
   el('total').textContent = String(state.members.length); el('paid').textContent = String(paid);
@@ -144,47 +188,92 @@ function render(): void {
     row.append(textElement('span',ward),track,textElement('strong',String(count))); wards.append(row);
   }
   if (!counts.size) wards.append(textElement('p','No wards yet.'));
-  const headings = page === 'payments' ? ['Member','Date','Amount','Reference','Status'] : page === 'documents' ? ['Member','Document type','File','Action'] : ['Member','ID number','Phone','Ward','Payment','Actions'];
+  const headings = page === 'payments' ? ['Member','Date','Amount','Reference','Status','Actions']
+    : page === 'documents' ? ['Member','Document type','File','Actions']
+    : page === 'users' ? ['Name','Email','Role','Status','Last sign-in','Actions']
+    : ['Member','ID number','Phone','Ward','Payment','Actions'];
   const head = el('head'); head.replaceChildren(); const hr = document.createElement('tr');
-  for (const h of headings) hr.append(textElement('th',h)); head.append(hr);
+  for (const heading of headings) hr.append(textElement('th',heading)); head.append(hr);
   const rows = el<HTMLTableSectionElement>('rows'); rows.replaceChildren();
   const q = search.value.trim().toLowerCase();
   let count = 0;
   if (page === 'payments') {
-    for (const p of [...state.payments].reverse()) {
-      if (![memberName(p.member),p.note,p.date].join(' ').toLowerCase().includes(q)) continue;
-      const row = rows.insertRow(); cell(row,memberName(p.member)); cell(row,p.date); cell(row,p.amount === null ? 'Not specified' : p.amount.toFixed(2));
-      cell(row,p.note || '—'); cell(row,p.reversed ? 'Reversed' : 'Recorded'); count++;
+    const filtered = [...state.payments].reverse().filter(payment=>
+      [memberName(payment.member),payment.note,payment.date,String(payment.amount ?? ''),payment.reversed?'reversed':'recorded'].join(' ').toLowerCase().includes(q));
+    count = filtered.length;
+    for (const payment of pageRows(filtered)) {
+      const row = rows.insertRow(); cell(row,memberName(payment.member)); cell(row,payment.date);
+      cell(row,payment.amount === null ? 'Not specified' : payment.amount.toFixed(2));
+      cell(row,payment.note || '—'); cell(row,payment.reversed ? 'Reversed' : 'Recorded');
+      const actions = cell(row);
+      if (payment.amount !== null) actions.append(action('Edit',()=>editPayment(payment)));
+      actions.append(action(payment.reversed?'Restore':'Reverse',()=>{
+        const prompt = payment.reversed ? 'Restore this payment?' : 'Reverse this payment?';
+        if (!confirm(prompt)) return;
+        payment.reversed = !payment.reversed;
+        const member = state.members.find(item=>item.key===payment.member);
+        if (member) member.paid = state.payments.some(item=>item.member===member.key && !item.reversed);
+        render();
+        void persist();
+      },payment.reversed?'':'delete'));
     }
   } else if (page === 'documents') {
-    for (const m of state.members) for (const [kind,doc] of Object.entries(m.docs)) {
-      if (![m.name,kind,doc.name].join(' ').toLowerCase().includes(q)) continue;
-      const row = rows.insertRow(); cell(row,m.name); cell(row,docLabel(kind)); cell(row,doc.name);
-      cell(row).append(action('Download',()=>download(doc))); count++;
+    const filtered = state.members.flatMap(member=>Object.entries(member.docs)
+      .filter(([kind,doc])=>[member.name,member.idNumber,member.phone,member.ward,kind,doc.name].join(' ').toLowerCase().includes(q))
+      .map(([kind,doc])=>({member,kind,doc})));
+    count = filtered.length;
+    for (const {member,kind,doc} of pageRows(filtered)) {
+      const row = rows.insertRow(); cell(row,member.name); cell(row,docLabel(kind)); cell(row,doc.name);
+      cell(row).append(action('Download',()=>download(doc)),action('Delete',()=>{
+        if (!confirm('Delete '+doc.name+' for '+member.name+'?')) return;
+        delete member.docs[kind];
+        render();
+        void persist();
+      },'delete'));
+    }
+  } else if (page === 'users') {
+    const filtered = workspaceUsers.filter(user=>
+      [user.displayName,user.email,user.role,user.emailConfirmed?'active':'invitation pending'].join(' ').toLowerCase().includes(q));
+    count = filtered.length;
+    for (const user of pageRows(filtered)) {
+      const row = rows.insertRow(); cell(row,user.displayName || '—'); cell(row,user.email);
+      cell(row,user.isAdmin ? 'Admin' : 'User');
+      cell(row,user.isAdmin ? 'Administrator' : user.emailConfirmed || user.lastSignInAt ? 'Active' : 'Invitation pending');
+      cell(row,user.lastSignInAt ? new Date(user.lastSignInAt).toLocaleDateString() : '—');
+      const actions = cell(row); actions.className = 'user-actions';
+      if (user.isPrimaryAdmin) actions.textContent = 'Protected primary admin';
+      else if (user.isCurrentUser) actions.textContent = 'Current account';
+      else actions.append(
+        action('Edit',()=>editWorkspaceUser(user)),
+        action('Remove access',()=>void removeWorkspaceAccess(user)),
+        action('Delete account',()=>void deleteWorkspaceAccount(user),'delete')
+      );
     }
   } else {
-    for (const m of state.members) {
-      if (![m.name,m.idNumber,m.phone,m.ward].some(v=>v.toLowerCase().includes(q))) continue;
-      if (filter.value !== 'all' && (filter.value === 'paid') !== m.paid) continue;
+    const filtered = state.members.filter(member=>
+      [member.name,member.idNumber,member.phone,member.ward,member.paid?'paid':'unpaid'].some(value=>value.toLowerCase().includes(q))
+      && (filter.value === 'all' || (filter.value === 'paid') === member.paid));
+    count = filtered.length;
+    for (const member of pageRows(filtered)) {
       const row = rows.insertRow(); const name = cell(row); name.className = 'member';
-      name.append(textElement('span',m.name.split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase(),'initial'),document.createTextNode(m.name));
-      cell(row,m.idNumber); cell(row,m.phone); cell(row,m.ward);
-      const status = textElement('span',m.paid ? '✓ Paid' : '◷ Unpaid','status'+(m.paid?'':' unpaid')); cell(row).append(status);
-      const actions = cell(row); const tick = document.createElement('input'); tick.type = 'checkbox'; tick.checked = m.paid;
-      tick.setAttribute('aria-label','Payment received for '+m.name); tick.onchange = () => { m.paid = tick.checked;
-        if (m.paid) state.payments.push({key:uid(),member:m.key,amount:null,date:today(),note:'Status marked paid',reversed:false});
-        else for (const p of state.payments.filter(p=>p.member===m.key)) p.reversed = true;
+      name.append(textElement('span',member.name.split(/\s+/).slice(0,2).map(word=>word[0]||'').join('').toUpperCase(),'initial'),document.createTextNode(member.name));
+      cell(row,member.idNumber); cell(row,member.phone); cell(row,member.ward);
+      const status = textElement('span',member.paid ? '✓ Paid' : '◷ Unpaid','status'+(member.paid?'':' unpaid')); cell(row).append(status);
+      const actions = cell(row); const tick = document.createElement('input'); tick.type = 'checkbox'; tick.checked = member.paid;
+      tick.setAttribute('aria-label','Payment received for '+member.name); tick.onchange = () => { member.paid = tick.checked;
+        if (member.paid) state.payments.push({key:uid(),member:member.key,amount:null,date:today(),note:'Status marked paid',reversed:false});
+        else for (const payment of state.payments.filter(payment=>payment.member===member.key)) payment.reversed = true;
         void persist();
       };
-      actions.append(tick,' ',action('View',()=>detail(m)),action('Edit',()=>edit(m)),action('Delete',()=>{
+      actions.append(tick,' ',action('View',()=>detail(member)),action('Edit',()=>edit(member)),action('Delete',()=>{
         if (confirm('Delete this member and their documents? Payment history will retain the member as a former member.')) {
-          state.members = state.members.filter(x=>x.key!==m.key); void persist();
+          state.members = state.members.filter(item=>item.key!==member.key); void persist();
         }
-      },'delete')); count++;
+      },'delete'));
     }
   }
   if (!count) { const row = rows.insertRow(); const td = cell(row,'No records found.'); td.colSpan = headings.length; td.className = 'empty'; }
-  el('count').textContent = count+' records'; el('foot').textContent = 'Showing '+count+' records';
+  el('count').textContent = count+' '+(count===1?'record':'records');
 }
 function docLabel(kind: string): string { return kind === 'idDoc' ? 'ID document' : kind === 'affidavit' ? 'Affidavit' : 'Letter'; }
 function download(doc: Doc): void {
@@ -219,6 +308,11 @@ function worksheetXml(rows: (string|number)[][]): string {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><dimension ref="A1:${lastColumn}${rows.length}"/><sheetData>${sheetRows}</sheetData>${filter}<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>`;
 }
 function exportReport(): void {
+  if (!isWorkspaceAdmin) {
+    reportNotice.textContent = 'Only Admins can download the Excel report.';
+    reportNotice.hidden = false;
+    return;
+  }
   try {
     const members: (string|number)[][] = [
       ['Member name','ID number','Phone','Ward','Payment status'],
@@ -256,6 +350,90 @@ function exportReport(): void {
     reportNotice.hidden = false;
   }
 }
+function editWorkspaceUser(user: WorkspaceUser): void {
+  editingUserId = user.id;
+  userEditForm.reset();
+  formField(userEditForm,'displayName').value = user.displayName;
+  formField(userEditForm,'email').value = user.email;
+  formField(userEditForm,'role').value = user.role;
+  userEditStatus.hidden = true;
+  userEditDialog.showModal();
+}
+async function saveWorkspaceUser(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  if (!userEditForm.reportValidity()) return;
+  const submit = userEditForm.querySelector<HTMLButtonElement>('button[type="submit"]');
+  if (!submit) throw new Error('The user edit submit button is missing.');
+  if (!editingUserId) {
+    userEditStatus.textContent = 'Select a user before saving changes.';
+    userEditStatus.hidden = false;
+    return;
+  }
+  const roleValue = formField(userEditForm,'role').value;
+  if (roleValue !== 'admin' && roleValue !== 'user') {
+    userEditStatus.textContent = 'Choose either the Admin or User role.';
+    userEditStatus.hidden = false;
+    return;
+  }
+  const role: WorkspaceRole = roleValue;
+  submit.disabled = true;
+  userEditStatus.hidden = true;
+  try {
+    const response = await apiFetch('./api/admin/users/'+encodeURIComponent(editingUserId),{
+      method:'PATCH',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        displayName:formField(userEditForm,'displayName').value.trim(),
+        email:formField(userEditForm,'email').value.trim(),
+        role
+      })
+    });
+    const result = await response.json().catch(() => ({})) as {message?:string;error?:string};
+    if (!response.ok) throw new Error(result.error || result.message || 'Could not update user details.');
+    const user = workspaceUsers.find(item=>item.id===editingUserId);
+    if (user) {
+      user.displayName = formField(userEditForm,'displayName').value.trim();
+      user.email = formField(userEditForm,'email').value.trim().toLowerCase();
+      user.role = role;
+      user.isAdmin = user.role === 'admin';
+    }
+    userEditDialog.close();
+    userListStatus.textContent = result.message || 'User details updated.';
+    userListStatus.hidden = false;
+    render();
+  } catch (error) {
+    userEditStatus.textContent = error instanceof Error ? error.message : 'Could not update user details.';
+    userEditStatus.hidden = false;
+  } finally {
+    submit.disabled = false;
+  }
+}
+async function changeWorkspaceUserAccess(user: WorkspaceUser, permanent: boolean): Promise<void> {
+  const prompt = permanent
+    ? `Permanently delete ${user.email}? This cannot be undone and also removes workspace access.`
+    : `Remove ${user.email} from this workspace? Their Supabase account will remain, but they will lose access to these records.`;
+  if (!confirm(prompt)) return;
+  userListStatus.hidden = true;
+  try {
+    const url = './api/admin/users/'+encodeURIComponent(user.id)+(permanent?'?permanent=true':'');
+    const response = await apiFetch(url,{method:'DELETE'});
+    const result = await response.json().catch(() => ({})) as {message?:string;error?:string};
+    if (!response.ok) throw new Error(result.error || result.message || 'Could not update user access.');
+    workspaceUsers = workspaceUsers.filter(item=>item.id!==user.id);
+    render();
+    userListStatus.textContent = result.message || (permanent?'Account deleted.':'Workspace access removed.');
+    userListStatus.hidden = false;
+  } catch (error) {
+    userListStatus.textContent = error instanceof Error ? error.message : 'Could not update user access.';
+    userListStatus.hidden = false;
+  }
+}
+function removeWorkspaceAccess(user: WorkspaceUser): Promise<void> {
+  return changeWorkspaceUserAccess(user,false);
+}
+function deleteWorkspaceAccount(user: WorkspaceUser): Promise<void> {
+  return changeWorkspaceUserAccess(user,true);
+}
 function detail(m: Member): void {
   el('detailTitle').textContent = m.name;
   const body = el('detailBody'); body.className = 'detail-list'; body.replaceChildren();
@@ -281,6 +459,121 @@ function readDoc(file: File): Promise<Doc> {
     reader.onerror = () => reject(reader.error); reader.readAsDataURL(file);
   });
 }
+const uploadForm = el<HTMLFormElement>('uploadForm');
+function setupMemberPicker(form: HTMLFormElement): void {
+  const searchInput = formField(form,'memberSearch');
+  const selectedMember = formField(form,'member');
+  const picker = searchInput.closest<HTMLElement>('.member-picker')!;
+  const resultsPanel = picker.querySelector<HTMLElement>('.member-picker-results')!;
+  const options = picker.querySelector<HTMLElement>('[role="listbox"]')!;
+  const status = picker.querySelector<HTMLElement>('.member-picker-status')!;
+  const resultLimit = 50;
+  const closeResults = (): void => {
+    resultsPanel.hidden = true;
+    searchInput.setAttribute('aria-expanded','false');
+  };
+  const choose = (member: Member): void => {
+    selectedMember.value = member.key;
+    searchInput.value = member.name+(member.idNumber ? ' — '+member.idNumber : '');
+    searchInput.setCustomValidity('');
+    closeResults();
+    searchInput.focus();
+  };
+  const renderResults = (): void => {
+    const terms = searchInput.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    options.replaceChildren();
+    if (!terms.length) {
+      status.textContent = '';
+      closeResults();
+      return;
+    }
+    const matches = state.members.filter(member => {
+      const searchable = [member.name,member.idNumber,member.phone,member.ward].join(' ').toLocaleLowerCase();
+      return terms.every(term => searchable.includes(term));
+    });
+    for (const member of matches.slice(0,resultLimit)) {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'member-option';
+      option.setAttribute('role','option');
+      option.textContent = member.name+(member.idNumber ? ' — '+member.idNumber : '');
+      option.addEventListener('mousedown',event => event.preventDefault());
+      option.addEventListener('click',() => choose(member));
+      options.append(option);
+    }
+    status.textContent = matches.length > resultLimit
+      ? 'Showing the first '+resultLimit+' of '+matches.length+' matches. Refine your search.'
+      : matches.length+' '+(matches.length===1?'match':'matches');
+    resultsPanel.hidden = false;
+    searchInput.setAttribute('aria-expanded','true');
+  };
+  searchInput.addEventListener('input',() => {
+    selectedMember.value = '';
+    searchInput.setCustomValidity('');
+    renderResults();
+  });
+  searchInput.addEventListener('keydown',event => {
+    if (event.key==='Escape') {
+      if (!resultsPanel.hidden) {
+        event.preventDefault();
+        closeResults();
+      }
+      return;
+    }
+    if (event.key==='ArrowDown' && !resultsPanel.hidden) {
+      event.preventDefault();
+      options.querySelector<HTMLButtonElement>('.member-option')?.focus();
+    }
+  });
+  options.addEventListener('keydown',event => {
+    const option = event.target instanceof HTMLButtonElement ? event.target : null;
+    if (!option) return;
+    const optionList = [...options.querySelectorAll<HTMLButtonElement>('.member-option')];
+    const index = optionList.indexOf(option);
+    if (event.key==='ArrowDown') {
+      event.preventDefault();
+      (optionList[index+1] || option).focus();
+    } else if (event.key==='ArrowUp') {
+      event.preventDefault();
+      if (index===0) searchInput.focus();
+      else optionList[index-1].focus();
+    } else if (event.key==='Escape') {
+      event.preventDefault();
+      closeResults();
+      searchInput.focus();
+    }
+  });
+  picker.addEventListener('focusout',() => {
+    setTimeout(() => {
+      if (!picker.contains(document.activeElement)) closeResults();
+    },0);
+  });
+}
+setupMemberPicker(paymentForm);
+setupMemberPicker(uploadForm);
+function resetMemberPicker(form: HTMLFormElement): void {
+  formField(form,'member').value = '';
+  formField(form,'memberSearch').value = '';
+  formField(form,'memberSearch').setCustomValidity('');
+  form.querySelector<HTMLElement>('.member-picker-results')!.hidden = true;
+  formField(form,'memberSearch').setAttribute('aria-expanded','false');
+}
+function editPayment(payment: Payment): void {
+  editingPaymentId = payment.key;
+  paymentForm.reset();
+  resetMemberPicker(paymentForm);
+  const member = state.members.find(item=>item.key===payment.member);
+  const memberSearch = formField(paymentForm,'memberSearch');
+  memberSearch.value = member ? member.name+(member.idNumber ? ' — '+member.idNumber : '') : 'Former member';
+  memberSearch.readOnly = true;
+  formField(paymentForm,'member').value = payment.member;
+  formField(paymentForm,'amount').value = String(payment.amount);
+  formField(paymentForm,'date').value = payment.date;
+  formField(paymentForm,'note').value = payment.note;
+  el('paymentFormTitle').textContent = 'Edit payment';
+  el<HTMLButtonElement>('paymentSubmit').textContent = 'Save changes';
+  el<HTMLDialogElement>('paymentDialog').showModal();
+}
 memberForm.addEventListener('submit',async event => {
   event.preventDefault(); if (busy) return;
   const values = {name:formField(memberForm,'name').value.trim(),idNumber:formField(memberForm,'idNumber').value.trim(),phone:formField(memberForm,'phone').value.trim(),ward:formField(memberForm,'ward').value.trim()};
@@ -300,24 +593,30 @@ memberForm.addEventListener('submit',async event => {
 });
 function payment(): void {
   if (!state.members.length) { alert('Add a member first.'); return; }
-  paymentForm.reset(); const select = paymentForm.elements.namedItem('member') as HTMLSelectElement; select.replaceChildren();
-  for (const m of state.members) { const option = document.createElement('option'); option.value = m.key; option.textContent = m.name; select.append(option); }
-  formField(paymentForm,'date').value = today(); el<HTMLDialogElement>('paymentDialog').showModal();
+  editingPaymentId = null;
+  paymentForm.reset(); resetMemberPicker(paymentForm);
+  formField(paymentForm,'memberSearch').readOnly = false;
+  formField(paymentForm,'date').value = today();
+  el('paymentFormTitle').textContent = 'Record payment';
+  el<HTMLButtonElement>('paymentSubmit').textContent = 'Save payment';
+  el<HTMLDialogElement>('paymentDialog').showModal();
 }
-const uploadForm = el<HTMLFormElement>('uploadForm');
 function uploadDocument(): void {
   if (!state.members.length) { alert('Add a member first.'); return; }
   uploadForm.reset();
-  const select = uploadForm.elements.namedItem('member') as HTMLSelectElement;
-  select.replaceChildren();
-  for (const m of state.members) {
-    const option = document.createElement('option'); option.value = m.key; option.textContent = m.name; select.append(option);
-  }
+  resetMemberPicker(uploadForm);
   el<HTMLDialogElement>('uploadDialog').showModal();
 }
 uploadForm.addEventListener('submit',async event => {
   event.preventDefault(); if (busy) return;
-  const member = state.members.find(m=>m.key===formField(uploadForm,'member').value);
+  const memberId = formField(uploadForm,'member').value;
+  if (!memberId) {
+    const memberSearch = formField(uploadForm,'memberSearch');
+    memberSearch.setCustomValidity('Select a member from the search results.');
+    memberSearch.reportValidity();
+    return;
+  }
+  const member = state.members.find(m=>m.key===memberId);
   const kind = formField(uploadForm,'kind').value;
   const file = formField(uploadForm,'document').files?.[0];
   if (!member || !file) return;
@@ -334,9 +633,30 @@ uploadForm.addEventListener('submit',async event => {
 });
 paymentForm.addEventListener('submit',event => {
   event.preventDefault(); if (busy) return;
-  const member = formField(paymentForm,'member').value; const m = state.members.find(x=>x.key===member); if (!m) return;
-  state.payments.push({key:uid(),member,amount:Number(formField(paymentForm,'amount').value),date:formField(paymentForm,'date').value,note:formField(paymentForm,'note').value.trim(),reversed:false});
-  m.paid = true; el<HTMLDialogElement>('paymentDialog').close(); void persist();
+  const memberId = formField(paymentForm,'member').value;
+  if (!memberId) {
+    const memberSearch = formField(paymentForm,'memberSearch');
+    memberSearch.setCustomValidity('Select a member from the search results.');
+    memberSearch.reportValidity();
+    return;
+  }
+  const amount = Number(formField(paymentForm,'amount').value);
+  const date = formField(paymentForm,'date').value;
+  const note = formField(paymentForm,'note').value.trim();
+  if (editingPaymentId) {
+    const existing = state.payments.find(item=>item.key===editingPaymentId);
+    if (!existing) return;
+    existing.amount = amount;
+    existing.date = date;
+    existing.note = note;
+  } else {
+    const m = state.members.find(x=>x.key===memberId); if (!m) return;
+    state.payments.push({key:uid(),member:memberId,amount,date,note,reversed:false});
+    m.paid = true;
+  }
+  editingPaymentId = null;
+  formField(paymentForm,'memberSearch').readOnly = false;
+  el<HTMLDialogElement>('paymentDialog').close(); void persist();
 });
 function navigate(next: string): void {
   page = next; const title = next[0].toUpperCase()+next.slice(1);
@@ -347,27 +667,36 @@ function navigate(next: string): void {
     else link.removeAttribute('aria-current');
   });
   el('crumb').textContent = title; el('pageTitle').textContent = next==='overview' ? 'Overview' : title;
-  el('subtitle').textContent = next==='payments' ? 'Payment records and collection activity.' : next==='documents' ? 'Member document attachments.' : next==='members' ? 'Member details and payment status.' : 'Manage member and payment records.';
+  el('subtitle').textContent = next==='payments' ? 'Payment records and collection activity.' : next==='documents' ? 'Member document attachments.' : next==='users' ? 'Manage accounts with access to this workspace.' : next==='members' ? 'Member details and payment status.' : 'Manage member and payment records.';
   el('stats').hidden = next!=='overview'; el('insights').hidden = next!=='overview';
-  el('recordsPanel').hidden = next==='overview';
-  el<HTMLButtonElement>('downloadReport').disabled = !workspaceReady;
+  el('recordsPanel').hidden = next==='overview' || (next==='users' && !isWorkspaceAdmin);
+  const reportButton = el<HTMLButtonElement>('downloadReport');
+  reportButton.hidden = next==='users' || !isWorkspaceAdmin;
+  reportButton.disabled = !workspaceReady;
+  el<HTMLButtonElement>('inviteUsers').hidden = next!=='users' || !isWorkspaceAdmin;
   reportNotice.hidden = true;
-  el('panelTitle').textContent = next==='payments' ? 'Payment history' : next==='documents' ? 'Document library' : 'Member directory';
-  el('panelDesc').textContent = next==='payments' ? 'Recorded payments and status changes.' : next==='documents' ? 'Files attached to member records.' : 'Browse and manage community records.';
-  const add = el<HTMLButtonElement>('add'); add.hidden = next==='overview'; add.textContent = next==='documents' ? '＋ Upload document' : next==='payments' ? '＋ Record payment' : '＋ Add member';
+  el('panelTitle').textContent = next==='payments' ? 'Payment history' : next==='documents' ? 'Document library' : next==='users' ? 'Workspace users' : 'Member directory';
+  el('panelDesc').textContent = next==='payments' ? 'Recorded payments and status changes.' : next==='documents' ? 'Files attached to member records.' : next==='users' ? 'Accounts that can access community records.' : 'Browse and manage community records.';
+  const add = el<HTMLButtonElement>('add'); add.hidden = next==='overview' || next==='users'; add.textContent = next==='documents' ? '＋ Upload document' : next==='payments' ? '＋ Record payment' : '＋ Add member';
   add.disabled = !workspaceReady;
-  filter.hidden = next==='payments' || next==='documents'; filter.value = 'all'; search.value = '';
-  search.placeholder = 'Search '+(next==='payments'?'payments':next==='documents'?'documents':'members'); render();
+  filter.hidden = next!=='members'; filter.value = 'all'; search.value = '';
+  search.placeholder = 'Search '+(next==='payments'?'payments':next==='documents'?'documents':next==='users'?'users':'members');
+  currentPage = 1;
+  render();
 }
 document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach(b=>b.onclick=()=>el<HTMLDialogElement>(b.dataset.close || '').close());
 el('add').onclick = () => page==='documents' ? uploadDocument() : page==='payments' ? payment() : edit();
 el<HTMLButtonElement>('downloadReport').onclick = exportReport;
-search.addEventListener('input',render); filter.addEventListener('change',render);
+search.addEventListener('input',()=>{currentPage=1;render();});
+filter.addEventListener('change',()=>{currentPage=1;render();});
+el<HTMLButtonElement>('previousPage').onclick = () => { currentPage = Math.max(1,currentPage-1); render(); };
+el<HTMLButtonElement>('nextPage').onclick = () => { currentPage++; render(); };
 el<HTMLButtonElement>('inviteUsers').onclick = () => {
   inviteForm.reset();
   inviteStatus.hidden = true;
   inviteDialog.showModal();
 };
+userEditForm.addEventListener('submit',event=>{ void saveWorkspaceUser(event); });
 inviteForm.addEventListener('submit',async event => {
   event.preventDefault();
   if (!inviteForm.reportValidity()) return;
@@ -379,7 +708,11 @@ inviteForm.addEventListener('submit',async event => {
     const response = await apiFetch('./api/admin/invitations',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({email:formField(inviteForm,'email').value.trim()})
+      body:JSON.stringify({
+        displayName:formField(inviteForm,'displayName').value.trim(),
+        email:formField(inviteForm,'email').value.trim(),
+        role:formField(inviteForm,'role').value
+      })
     });
     const result = await response.json().catch(() => ({})) as {message?:string;error?:string};
     if (!response.ok) throw new Error(result.error || result.message || 'Could not send the invitation.');
@@ -387,6 +720,11 @@ inviteForm.addEventListener('submit',async event => {
     inviteStatus.textContent = result.message || 'Invitation sent.';
     inviteStatus.hidden = false;
     inviteForm.reset();
+    if (page==='users') {
+      await loadUsers();
+      currentPage = 1;
+      render();
+    }
   } catch (error) {
     inviteStatus.dataset.state = 'error';
     inviteStatus.textContent = error instanceof Error ? error.message : 'Could not send the invitation.';
@@ -413,6 +751,7 @@ async function start(): Promise<void> {
     state = loaded;
     workspaceReady = true;
     await loadAdminControls();
+    if (page==='users' && isWorkspaceAdmin) await loadUsers();
   } catch (error) {
     el('notice').textContent = error instanceof Error ? error.message : 'Could not load the hosted workspace.';
   }

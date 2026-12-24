@@ -28,8 +28,25 @@ create table if not exists public.member_documents (
 );
 
 create table if not exists public.workspace_members (
-  user_id uuid primary key references auth.users(id) on delete cascade
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  role text not null default 'user' check (role in ('admin', 'user'))
 );
+
+alter table public.workspace_members
+  add column if not exists role text not null default 'user';
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'workspace_members_role_check'
+      and conrelid = 'public.workspace_members'::regclass
+  ) then
+    alter table public.workspace_members
+      add constraint workspace_members_role_check check (role in ('admin', 'user'));
+  end if;
+end;
+$$;
 
 create table if not exists public.workspace_meta (
   id integer primary key check (id = 1),

@@ -25,17 +25,19 @@
       <a class="nav" data-page="members" href="./members"><svg><use href="#i-users"/></svg> Members</a>
       <a class="nav" data-page="payments" href="./payments"><svg><use href="#i-wallet"/></svg> Payments</a>
       <a class="nav" data-page="documents" href="./documents"><svg><use href="#i-file"/></svg> Documents</a>
+      <a class="nav" id="usersNav" data-page="users" href="./users" hidden><svg><use href="#i-users"/></svg> Users</a>
     </nav>
     <div class="sidebar-bottom"><div class="avatar">BC</div><div><strong>CPA workspace</strong><small>Shared records</small></div></div>
   </aside>
   <main>
-    <header class="top"><span>Workspace <b>/</b> <strong id="crumb">Overview</strong></span><span class="top-actions"><span class="badge">Shared workspace</span><button class="logout" id="inviteUsers" type="button" hidden>Invite user</button><button class="logout" id="logout" type="button">Sign out</button></span></header>
+    <header class="top"><span>Workspace <b>/</b> <strong id="crumb">Overview</strong></span><span class="top-actions"><span class="badge">Shared workspace</span><button class="logout" id="logout" type="button">Sign out</button></span></header>
     <section class="intro">
       <div class="eyebrow">Community records</div>
       <h1 id="pageTitle">Overview</h1>
       <p id="subtitle">Manage member and payment records.</p>
       <div class="intro-actions">
         <button class="secondary" id="downloadReport" type="button" disabled>Download Excel</button>
+        <button class="secondary" id="inviteUsers" type="button" hidden>Add user</button>
         <button class="primary" id="add">＋ Add member</button>
       </div>
       <p class="report-status" id="reportNotice" role="status" aria-live="polite" hidden></p>
@@ -54,9 +56,15 @@
     </section>
     <section class="panel" id="recordsPanel">
       <div class="panel-head"><div><h2 id="panelTitle">Member directory</h2><p id="panelDesc">Browse and manage community records.</p></div><span class="count" id="count"></span></div>
+      <p class="user-list-status" id="userListStatus" role="status" aria-live="polite" hidden></p>
       <div class="filters"><label class="search"><svg><use href="#i-search"/></svg><input id="search" placeholder="Search members" aria-label="Search records"></label>
       <select id="filter" aria-label="Payment status"><option value="all">All statuses</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option></select></div>
       <div class="table-wrap"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+      <div class="pagination" id="pagination" hidden>
+        <button class="action" id="previousPage" type="button">Previous</button>
+        <span id="pageIndicator"></span>
+        <button class="action" id="nextPage" type="button">Next</button>
+      </div>
       <p class="foot" id="foot"></p>
     </section>
     <p class="notice" id="notice">Only administrator-approved accounts can access shared records. Review privacy and security before storing real identity documents.</p>
@@ -77,16 +85,34 @@
     <button class="primary" type="submit">Save member</button>
   </form></dialog>
   <dialog id="paymentDialog"><form id="paymentForm">
-    <div class="dialog-head"><h2>Record payment</h2><button type="button" data-close="paymentDialog" aria-label="Close">×</button></div>
-    <label>Member<select name="member" required></select></label>
+    <div class="dialog-head"><h2 id="paymentFormTitle">Record payment</h2><button type="button" data-close="paymentDialog" aria-label="Close">×</button></div>
+    <label>Member
+      <div class="member-picker">
+        <input name="memberSearch" type="search" placeholder="Search name or ID number" aria-label="Search member by name, ID number, phone, or ward" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="paymentMemberOptions" autocomplete="off" required>
+        <input name="member" type="hidden">
+        <div class="member-picker-results" hidden>
+          <div id="paymentMemberOptions" role="listbox" aria-label="Matching members"></div>
+          <div class="member-picker-status" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+    </label>
     <label>Amount<input name="amount" type="number" min="0.01" step="0.01" required></label>
     <label>Date<input name="date" type="date" required></label>
     <label>Reference or note<input name="note" maxlength="120"></label>
-    <button class="primary" type="submit">Save payment</button>
+    <button class="primary" id="paymentSubmit" type="submit">Save payment</button>
   </form></dialog>
   <dialog id="uploadDialog"><form id="uploadForm">
     <div class="dialog-head"><h2>Upload document</h2><button type="button" data-close="uploadDialog" aria-label="Close">×</button></div>
-    <label>Member<select name="member" required></select></label>
+    <label>Member
+      <div class="member-picker">
+        <input name="memberSearch" type="search" placeholder="Search name or ID number" aria-label="Search member by name, ID number, phone, or ward" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="uploadMemberOptions" autocomplete="off" required>
+        <input name="member" type="hidden">
+        <div class="member-picker-results" hidden>
+          <div id="uploadMemberOptions" role="listbox" aria-label="Matching members"></div>
+          <div class="member-picker-status" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+    </label>
     <label>Document type<select name="kind" required><option value="idDoc">ID document</option><option value="affidavit">Affidavit</option><option value="letter">Letter</option></select></label>
     <label>Choose file<input name="document" type="file" accept=".pdf,.jpg,.jpeg,.png" required></label>
     <p class="hint">PDF, JPG or PNG, up to 2 MB. Uploading replaces the existing file of this type for the selected member.</p>
@@ -96,9 +122,21 @@
   <dialog id="inviteDialog"><form id="inviteForm">
     <div class="dialog-head"><h2>Invite user</h2><button type="button" data-close="inviteDialog" aria-label="Close">×</button></div>
     <p>Send an invitation link. The user will set their own password.</p>
+    <label>Display name<input name="displayName" autocomplete="name" required maxlength="100"></label>
     <label>Email address<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+    <label>Role<select name="role" required><option value="user">User</option><option value="admin">Admin</option></select></label>
+    <p class="hint">Admins can manage accounts and download reports. Users can manage members, payments, and documents.</p>
     <p class="invite-status" id="inviteStatus" role="status" aria-live="polite" hidden></p>
     <button class="primary" type="submit">Send invitation</button>
+  </form></dialog>
+  <dialog id="userEditDialog"><form id="userEditForm">
+    <div class="dialog-head"><h2>Edit user</h2><button type="button" data-close="userEditDialog" aria-label="Close">×</button></div>
+    <label>Display name<input name="displayName" autocomplete="name" required maxlength="100"></label>
+    <label>Email address<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+    <label>Role<select name="role" required><option value="user">User</option><option value="admin">Admin</option></select></label>
+    <p class="hint">Admins can manage accounts and download reports. Users can manage members, payments, and documents.</p>
+    <p class="invite-status" id="userEditStatus" role="status" aria-live="polite" hidden></p>
+    <button class="primary" type="submit">Save changes</button>
   </form></dialog>
   <script defer src="./fflate.js"></script>
   <script defer src="./dashboard.js"></script>
