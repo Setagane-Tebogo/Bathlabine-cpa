@@ -50,3 +50,16 @@ h1{font-size:clamp(28px,3vw,34px);font-weight:650;letter-spacing:-.4px}
 .user-actions{display:flex;align-items:center;gap:5px}
 .user-actions .action{margin:0}
 .user-list-status{padding:0 22px 12px;color:#96443b;font-size:13px}
+.app-feedback{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:12px 0;padding:12px 14px;border:1px solid #d5e0d8;border-radius:6px;background:#f1f6f1;color:#244f40;font-size:14px}
+.app-feedback[hidden]{display:none}
+.app-feedback[data-tone="error"]{border-color:#e8c5c1;background:#fff1ef;color:#85372f}
+.app-feedback[data-tone="success"]{border-color:#cfe1d1;background:#edf7ef;color:#29663b}
+.app-feedback button{flex-shrink:0;border:0;background:transparent;color:inherit;font-size:22px;line-height:1}
+.confirm-form{padding:0}
+.confirm-form #confirmMessage{color:var(--muted);overflow-wrap:anywhere}
+.confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.confirm-actions .primary{width:auto;margin:0}
+.confirm-actions .primary.danger{background:#96443b}
+.confirm-actions .primary.danger:hover{background:#7d342e}
+.form-status{margin:10px 0;color:#96443b;font-size:13px}
+.form-status[hidden]{display:none}

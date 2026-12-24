@@ -11,7 +11,7 @@ A community management app backed by Supabase Authentication and PostgreSQL. Adm
 5. For local testing, copy `.env.example` to `.env` and set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `ADMIN_USER_ID`. For Render, set the same values in the service's environment settings.
 6. In Supabase Authentication → URL Configuration, set the site URL and allowed redirect URL to your app URL. Under **Sign In / Providers**, turn off **Allow new users to sign up**. Admins can invite users from inside the app and choose Admin or User. To invite addresses outside your Supabase organization team, configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp); Supabase's default mailer only sends to pre-authorized team addresses and is rate-limited.
 
-For an existing deployment, run the updated `supabase/schema.sql` in the Supabase SQL Editor before deploying the new app. It adds the role column; existing workspace accounts default to User. Then run the SQL under **Grant shared workspace access** to promote the configured primary admin.
+For an existing deployment, run the updated `supabase/schema.sql` in the Supabase SQL Editor before deploying the new app. This updates the database functions and adds the role column; existing workspace accounts default to User. Rerun this script whenever its SQL changes. Then run the SQL under **Grant shared workspace access** to promote the configured primary admin.
 
 ## Deploy an online test app
 

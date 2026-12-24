@@ -31,6 +31,10 @@
   </aside>
   <main>
     <header class="top"><span>Workspace <b>/</b> <strong id="crumb">Overview</strong></span><span class="top-actions"><span class="badge">Shared workspace</span><button class="logout" id="logout" type="button">Sign out</button></span></header>
+    <div id="appFeedback" class="app-feedback" role="status" aria-live="polite" hidden>
+      <span id="appFeedbackMessage"></span>
+      <button id="dismissFeedback" type="button" aria-label="Dismiss message">×</button>
+    </div>
     <section class="intro">
       <div class="eyebrow">Community records</div>
       <h1 id="pageTitle">Overview</h1>
@@ -82,6 +86,7 @@
       <label class="full">Letter<input name="letter" type="file" accept=".pdf,.jpg,.jpeg,.png"><small id="letterName"></small></label>
     </div>
     <p class="hint">Sample files only. Maximum 2 MB per file.</p>
+    <p class="form-status" id="memberFormStatus" role="alert" aria-live="assertive" hidden></p>
     <button class="primary" type="submit">Save member</button>
   </form></dialog>
   <dialog id="paymentDialog"><form id="paymentForm">
@@ -99,6 +104,7 @@
     <label>Amount<input name="amount" type="number" min="0.01" step="0.01" required></label>
     <label>Date<input name="date" type="date" required></label>
     <label>Reference or note<input name="note" maxlength="120"></label>
+    <p class="form-status" id="paymentFormStatus" role="alert" aria-live="assertive" hidden></p>
     <button class="primary" id="paymentSubmit" type="submit">Save payment</button>
   </form></dialog>
   <dialog id="uploadDialog"><form id="uploadForm">
@@ -116,6 +122,7 @@
     <label>Document type<select name="kind" required><option value="idDoc">ID document</option><option value="affidavit">Affidavit</option><option value="letter">Letter</option></select></label>
     <label>Choose file<input name="document" type="file" accept=".pdf,.jpg,.jpeg,.png" required></label>
     <p class="hint">PDF, JPG or PNG, up to 2 MB. Uploading replaces the existing file of this type for the selected member.</p>
+    <p class="form-status" id="uploadFormStatus" role="alert" aria-live="assertive" hidden></p>
     <button class="primary" type="submit">Upload document</button>
   </form></dialog>
   <dialog id="detail"><div class="dialog-head"><h2 id="detailTitle">Member details</h2><button type="button" data-close="detail" aria-label="Close">×</button></div><div id="detailBody"></div></dialog>
@@ -138,6 +145,16 @@
     <p class="invite-status" id="userEditStatus" role="status" aria-live="polite" hidden></p>
     <button class="primary" type="submit">Save changes</button>
   </form></dialog>
+  <dialog id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+    <form id="confirmForm" method="dialog" class="confirm-form">
+      <div class="dialog-head"><h2 id="confirmTitle">Confirm action</h2><button type="submit" value="cancel" aria-label="Cancel">×</button></div>
+      <p id="confirmMessage"></p>
+      <div class="confirm-actions">
+        <button class="secondary" type="submit" value="cancel">Cancel</button>
+        <button class="primary" id="confirmSubmit" type="submit" value="confirm">Continue</button>
+      </div>
+    </form>
+  </dialog>
   <script defer src="./fflate.js"></script>
   <script defer src="./dashboard.js"></script>
 </body>

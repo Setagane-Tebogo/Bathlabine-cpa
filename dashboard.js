@@ -36,9 +36,56 @@ const userEditDialog = el                   ('userEditDialog');
 const userEditStatus = el                      ('userEditStatus');
 const userListStatus = el                      ('userListStatus');
 const reportNotice = el                      ('reportNotice');
+const appFeedback = el                ('appFeedback');
+const appFeedbackMessage = el                 ('appFeedbackMessage');
+const confirmDialog = el                   ('confirmDialog');
+const confirmTitle = el                    ('confirmTitle');
+const confirmMessage = el                      ('confirmMessage');
+const confirmSubmit = el                   ('confirmSubmit');
 const search = el                  ('search');
 const filter = el                   ('filter');
 function formField(form                 , name        )                   { return form.elements.namedItem(name)                    ; }
+function clearFormFeedback(form                 )       {
+  const status = form.querySelector             ('.form-status');
+  if (status) {
+    status.textContent = '';
+    status.hidden = true;
+  }
+}
+function showFormFeedback(form                 , message        )       {
+  const status = form.querySelector             ('.form-status');
+  if (!status) {
+    showFeedback(message);
+    return;
+  }
+  status.textContent = message;
+  status.hidden = false;
+}
+function showFeedback(message        , tone                      = 'error')       {
+  appFeedbackMessage.textContent = message;
+  appFeedback.dataset.tone = tone;
+  appFeedback.setAttribute('role',tone === 'error' ? 'alert' : 'status');
+  appFeedback.setAttribute('aria-live',tone === 'error' ? 'assertive' : 'polite');
+  appFeedback.hidden = false;
+}
+function confirmAction(
+  message        ,
+  options                                                                 = {}
+)                   {
+  confirmTitle.textContent = options.title || 'Confirm action';
+  confirmMessage.textContent = message;
+  confirmSubmit.textContent = options.confirmLabel || 'Continue';
+  confirmSubmit.classList.toggle('danger',options.destructive === true);
+  confirmDialog.returnValue = 'cancel';
+  return new Promise(resolve => {
+    confirmDialog.addEventListener('close',() => resolve(confirmDialog.returnValue === 'confirm'),{once:true});
+    confirmDialog.showModal();
+  });
+}
+el                   ('dismissFeedback').addEventListener('click',() => {
+  appFeedback.hidden = true;
+  appFeedbackMessage.textContent = '';
+});
 function clearSession()       {
   authSession = null;
   sessionStorage.removeItem('bathlabine-session');
@@ -132,7 +179,7 @@ async function loadUsers()                {
 }
 async function persist()                {
   if (!workspaceReady) {
-    alert('Workspace data is not available. Reload and verify your access before making changes.');
+    showFeedback('Workspace data is not available. Reload and verify your access before making changes.');
     return;
   }
   if (busy) return;
@@ -149,7 +196,10 @@ async function persist()                {
     }
     const saved = await response.json()                     ;
     state.revision = saved.revision;
-  } catch (error) { alert(error instanceof Error ? 'Changes could not be saved: '+error.message : 'Changes could not be saved.'); }
+    showFeedback('Changes saved.','success');
+  } catch (error) {
+    showFeedback(error instanceof Error ? 'Changes could not be saved: '+error.message : 'Changes could not be saved.');
+  }
   finally { busy = false; render(); }
 }
 function textElement(tag        , text        , className = '')              {
@@ -207,14 +257,18 @@ function render()       {
       cell(row,payment.note || '—'); cell(row,payment.reversed ? 'Reversed' : 'Recorded');
       const actions = cell(row);
       if (payment.amount !== null) actions.append(action('Edit',()=>editPayment(payment)));
-      actions.append(action(payment.reversed?'Restore':'Reverse',()=>{
-        const prompt = payment.reversed ? 'Restore this payment?' : 'Reverse this payment?';
-        if (!confirm(prompt)) return;
+      actions.append(action(payment.reversed?'Restore':'Reverse',async ()=>{
+        const restoring = payment.reversed;
+        const confirmed = await confirmAction(
+          restoring ? 'Restore this payment?' : 'Reverse this payment?',
+          {title:restoring ? 'Restore payment' : 'Reverse payment',confirmLabel:restoring ? 'Restore' : 'Reverse',destructive:!restoring}
+        );
+        if (!confirmed) return;
         payment.reversed = !payment.reversed;
         const member = state.members.find(item=>item.key===payment.member);
         if (member) member.paid = state.payments.some(item=>item.member===member.key && !item.reversed);
         render();
-        void persist();
+        await persist();
       },payment.reversed?'':'delete'));
     }
   } else if (page === 'documents') {
@@ -224,11 +278,15 @@ function render()       {
     count = filtered.length;
     for (const {member,kind,doc} of pageRows(filtered)) {
       const row = rows.insertRow(); cell(row,member.name); cell(row,docLabel(kind)); cell(row,doc.name);
-      cell(row).append(action('Download',()=>download(doc)),action('Delete',()=>{
-        if (!confirm('Delete '+doc.name+' for '+member.name+'?')) return;
+      cell(row).append(action('Download',()=>download(doc)),action('Delete',async ()=>{
+        const confirmed = await confirmAction(
+          'Delete '+doc.name+' for '+member.name+'?',
+          {title:'Delete document',confirmLabel:'Delete',destructive:true}
+        );
+        if (!confirmed) return;
         delete member.docs[kind];
         render();
-        void persist();
+        await persist();
       },'delete'));
     }
   } else if (page === 'users') {
@@ -265,10 +323,15 @@ function render()       {
         else for (const payment of state.payments.filter(payment=>payment.member===member.key)) payment.reversed = true;
         void persist();
       };
-      actions.append(tick,' ',action('View',()=>detail(member)),action('Edit',()=>edit(member)),action('Delete',()=>{
-        if (confirm('Delete this member and their documents? Payment history will retain the member as a former member.')) {
-          state.members = state.members.filter(item=>item.key!==member.key); void persist();
-        }
+      actions.append(tick,' ',action('View',()=>detail(member)),action('Edit',()=>edit(member)),action('Delete',async ()=>{
+        const confirmed = await confirmAction(
+          'Delete this member and their documents? Payment history will retain the member as a former member.',
+          {title:'Delete member',confirmLabel:'Delete member',destructive:true}
+        );
+        if (!confirmed) return;
+        state.members = state.members.filter(item=>item.key!==member.key);
+        render();
+        await persist();
       },'delete'));
     }
   }
@@ -412,7 +475,12 @@ async function changeWorkspaceUserAccess(user               , permanent         
   const prompt = permanent
     ? `Permanently delete ${user.email}? This cannot be undone and also removes workspace access.`
     : `Remove ${user.email} from this workspace? Their Supabase account will remain, but they will lose access to these records.`;
-  if (!confirm(prompt)) return;
+  const confirmed = await confirmAction(prompt,{
+    title:permanent ? 'Delete user account' : 'Remove workspace access',
+    confirmLabel:permanent ? 'Delete account' : 'Remove access',
+    destructive:true
+  });
+  if (!confirmed) return;
   userListStatus.hidden = true;
   try {
     const url = './api/admin/users/'+encodeURIComponent(user.id)+(permanent?'?permanent=true':'');
@@ -449,6 +517,7 @@ function detail(m        )       {
 }
 function edit(m         )       {
   editing = m?.key || null; memberForm.reset(); el('formTitle').textContent = m ? 'Edit member' : 'Add member';
+  clearFormFeedback(memberForm);
   for (const name of ['name','idNumber','phone','ward']         ) formField(memberForm,name).value = m?.[name] || '';
   for (const kind of ['idDoc','affidavit','letter']) el(kind+'Name').textContent = m?.docs[kind] ? 'Current: '+m.docs[kind].name : 'No file attached';
   editor.showModal();
@@ -576,6 +645,7 @@ function editPayment(payment         )       {
 }
 memberForm.addEventListener('submit',async event => {
   event.preventDefault(); if (busy) return;
+  clearFormFeedback(memberForm);
   const values = {name:formField(memberForm,'name').value.trim(),idNumber:formField(memberForm,'idNumber').value.trim(),phone:formField(memberForm,'phone').value.trim(),ward:formField(memberForm,'ward').value.trim()};
   if (Object.values(values).some(v=>!v)) return;
   const old = state.members.find(m=>m.key===editing);
@@ -583,18 +653,18 @@ memberForm.addEventListener('submit',async event => {
   try {
     for (const kind of ['idDoc','affidavit','letter']) {
       const file = formField(memberForm,kind).files?.[0]; if (!file) continue;
-      if (file.size > 2*1024*1024 || !/\.(pdf|jpe?g|png)$/i.test(file.name)) { alert('Choose a PDF, JPG or PNG up to 2 MB.'); return; }
+      if (file.size > 2*1024*1024 || !/\.(pdf|jpe?g|png)$/i.test(file.name)) { showFormFeedback(memberForm,'Choose a PDF, JPG or PNG up to 2 MB.'); return; }
       docs[kind] = await readDoc(file);
     }
-  } catch { alert('Could not read the selected file.'); return; }
+  } catch { showFormFeedback(memberForm,'Could not read the selected file.'); return; }
   if (old) Object.assign(old,values,{docs});
   else state.members.push({key:uid(),...values,paid:false,docs});
   editor.close(); await persist();
 });
 function payment()       {
-  if (!state.members.length) { alert('Add a member first.'); return; }
+  if (!state.members.length) { showFeedback('Add a member first.'); return; }
   editingPaymentId = null;
-  paymentForm.reset(); resetMemberPicker(paymentForm);
+  paymentForm.reset(); clearFormFeedback(paymentForm); resetMemberPicker(paymentForm);
   formField(paymentForm,'memberSearch').readOnly = false;
   formField(paymentForm,'date').value = today();
   el('paymentFormTitle').textContent = 'Record payment';
@@ -602,18 +672,19 @@ function payment()       {
   el                   ('paymentDialog').showModal();
 }
 function uploadDocument()       {
-  if (!state.members.length) { alert('Add a member first.'); return; }
-  uploadForm.reset();
+  if (!state.members.length) { showFeedback('Add a member first.'); return; }
+  uploadForm.reset(); clearFormFeedback(uploadForm);
   resetMemberPicker(uploadForm);
   el                   ('uploadDialog').showModal();
 }
 uploadForm.addEventListener('submit',async event => {
   event.preventDefault(); if (busy) return;
+  clearFormFeedback(uploadForm);
   const memberId = formField(uploadForm,'member').value;
   if (!memberId) {
     const memberSearch = formField(uploadForm,'memberSearch');
-    memberSearch.setCustomValidity('Select a member from the search results.');
-    memberSearch.reportValidity();
+    showFormFeedback(uploadForm,'Select a member from the search results.');
+    memberSearch.focus();
     return;
   }
   const member = state.members.find(m=>m.key===memberId);
@@ -621,23 +692,27 @@ uploadForm.addEventListener('submit',async event => {
   const file = formField(uploadForm,'document').files?.[0];
   if (!member || !file) return;
   if (file.size > 2*1024*1024 || !/\.(pdf|jpe?g|png)$/i.test(file.name)) {
-    alert('Choose a PDF, JPG or PNG up to 2 MB.'); return;
+    showFormFeedback(uploadForm,'Choose a PDF, JPG or PNG up to 2 MB.'); return;
   }
-  if (member.docs[kind] && !confirm('Replace the existing document for this member?')) return;
+  if (member.docs[kind] && !await confirmAction(
+    'Replace the existing document for this member?',
+    {title:'Replace document',confirmLabel:'Replace'}
+  )) return;
   try {
     const doc = await readDoc(file);
     member.docs[kind] = doc;
     el                   ('uploadDialog').close();
     await persist();
-  } catch { alert('Could not read the selected file.'); }
+  } catch { showFormFeedback(uploadForm,'Could not read the selected file.'); }
 });
 paymentForm.addEventListener('submit',event => {
   event.preventDefault(); if (busy) return;
+  clearFormFeedback(paymentForm);
   const memberId = formField(paymentForm,'member').value;
   if (!memberId) {
     const memberSearch = formField(paymentForm,'memberSearch');
-    memberSearch.setCustomValidity('Select a member from the search results.');
-    memberSearch.reportValidity();
+    showFormFeedback(paymentForm,'Select a member from the search results.');
+    memberSearch.focus();
     return;
   }
   const amount = Number(formField(paymentForm,'amount').value);
@@ -753,7 +828,7 @@ async function start()                {
     await loadAdminControls();
     if (page==='users' && isWorkspaceAdmin) await loadUsers();
   } catch (error) {
-    el('notice').textContent = error instanceof Error ? error.message : 'Could not load the hosted workspace.';
+    showFeedback(error instanceof Error ? error.message : 'Could not load the hosted workspace.');
   }
   navigate(page);
 }

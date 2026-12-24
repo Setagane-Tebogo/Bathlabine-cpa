@@ -195,8 +195,9 @@ begin
       message = 'Another workspace member saved changes. Reload the page before trying again.';
   end if;
 
-  delete from public.payments;
-  delete from public.members;
+  -- This RPC replaces the complete workspace snapshot; keep a predicate for safe-update checks.
+  delete from public.payments where id is not null;
+  delete from public.members where id is not null;
 
   for member_row in select value from jsonb_array_elements(workspace->'members')
   loop
