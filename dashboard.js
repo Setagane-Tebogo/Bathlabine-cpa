@@ -13,8 +13,9 @@ const today = ()         => {
 const uid = ()         => globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);
 let state            = {members:[],payments:[],revision:0};
 let workspaceUsers                  = [];
+const appPages = ['overview','members','payments','documents','users'];
 const requestedPage = location.pathname.replace(/\/+$/,'').split('/').pop() || 'overview';
-let page = ['overview','members','payments','documents','users'].includes(requestedPage) ? requestedPage : 'overview';
+let page = appPages.includes(requestedPage) ? requestedPage : 'overview';
 let editing                = null;
 let editingUserId                = null;
 let editingPaymentId                = null;
@@ -734,6 +735,7 @@ paymentForm.addEventListener('submit',event => {
   el                   ('paymentDialog').close(); void persist();
 });
 function navigate(next        )       {
+  if (!appPages.includes(next)) return;
   page = next; const title = next[0].toUpperCase()+next.slice(1);
   document.querySelectorAll                   ('.nav').forEach(link=>{
     const active = link.dataset.page===next;
@@ -758,7 +760,25 @@ function navigate(next        )       {
   search.placeholder = 'Search '+(next==='payments'?'payments':next==='documents'?'documents':next==='users'?'users':'members');
   currentPage = 1;
   render();
+  if (next === 'users' && isWorkspaceAdmin) {
+    void loadUsers().then(() => { currentPage = 1; render(); });
+  }
 }
+function pageFromLocation()         {
+  const route = location.pathname.replace(/\/+$/,'').split('/').pop() || 'overview';
+  return appPages.includes(route) ? route : 'overview';
+}
+document.querySelectorAll                   ('.nav').forEach(link => {
+  link.addEventListener('click',event => {
+    const next = link.dataset.page;
+    if (!next || !appPages.includes(next)) return;
+    event.preventDefault();
+    if (next === page) return;
+    history.pushState({},'',link.href);
+    navigate(next);
+  });
+});
+window.addEventListener('popstate',() => navigate(pageFromLocation()));
 document.querySelectorAll                   ('[data-close]').forEach(b=>b.onclick=()=>el                   (b.dataset.close || '').close());
 el('add').onclick = () => page==='documents' ? uploadDocument() : page==='payments' ? payment() : edit();
 el                   ('downloadReport').onclick = exportReport;
@@ -826,10 +846,10 @@ async function start()                {
     state = loaded;
     workspaceReady = true;
     await loadAdminControls();
-    if (page==='users' && isWorkspaceAdmin) await loadUsers();
   } catch (error) {
     showFeedback(error instanceof Error ? error.message : 'Could not load the hosted workspace.');
   }
   navigate(page);
 }
+navigate(page);
 void start();
