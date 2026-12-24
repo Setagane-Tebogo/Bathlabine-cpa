@@ -22,3 +22,6 @@ h1{font-size:clamp(28px,3vw,36px);letter-spacing:-.8px}
 table th{background:#f2f3f1}
 .status,.action{border-radius:4px}
 dialog{border-radius:8px}
+.invite-status{font-size:13px;margin:12px 0}
+.invite-status[data-state="success"]{color:#29663b}
+.invite-status[data-state="error"]{color:#96443b}

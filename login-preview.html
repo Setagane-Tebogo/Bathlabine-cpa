@@ -13,11 +13,14 @@
       <h1 id="loginTitle">Sign in</h1>
       <p id="loginIntro">Sign in to manage community records.</p>
       <form class="fields" id="demoLogin">
-        <label class="field" for="email">Email address
+        <label class="field" id="emailField" for="email">Email address
           <input class="mock-input" id="email" name="email" type="email" autocomplete="email" placeholder="name@example.com" required>
         </label>
-        <label class="field" for="password">Password
+        <label class="field" id="passwordField" for="password">Password
           <input class="mock-input" id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" minlength="6" required>
+        </label>
+        <label class="field" id="passwordConfirmField" for="passwordConfirm" hidden>Confirm password
+          <input class="mock-input" id="passwordConfirm" name="passwordConfirm" type="password" autocomplete="new-password" minlength="8">
         </label>
         <button class="demo-button" id="submitButton" type="submit">Sign in</button>
       </form>
@@ -28,11 +31,40 @@
   <script>
     const login = document.getElementById('demoLogin');
     const error = document.getElementById('loginError');
+    const emailField = document.getElementById('emailField');
+    const email = document.getElementById('email');
     const password = document.getElementById('password');
+    const passwordConfirmField = document.getElementById('passwordConfirmField');
+    const passwordConfirm = document.getElementById('passwordConfirm');
     const submitButton = document.getElementById('submitButton');
+    const callback = new URLSearchParams(window.location.hash.slice(1));
+    const inviteAccessToken = callback.get('access_token');
+    const inviteRefreshToken = callback.get('refresh_token');
+    const isInvite = callback.get('type') === 'invite' && Boolean(inviteAccessToken && inviteRefreshToken);
 
     function showError(message) {
       error.textContent = message;
+    }
+
+    if (isInvite) {
+      emailField.hidden = true;
+      email.required = false;
+      password.minLength = 8;
+      password.autocomplete = 'new-password';
+      password.placeholder = 'At least 8 characters';
+      passwordConfirmField.hidden = false;
+      passwordConfirm.required = true;
+      document.getElementById('loginTitle').textContent = 'Set your password';
+      document.getElementById('loginIntro').textContent = 'Choose a password to finish setting up your account.';
+      document.getElementById('loginNote').textContent = 'After setting your password, you will be signed in.';
+      submitButton.textContent = 'Set password';
+      window.history.replaceState({}, '', window.location.pathname);
+    } else if (callback.has('error_description')) {
+      showError(callback.get('error_description'));
+      window.history.replaceState({}, '', window.location.pathname);
+    } else if (callback.get('type') === 'invite') {
+      showError('This invitation link is incomplete or expired. Ask the administrator to send another invitation.');
+      window.history.replaceState({}, '', window.location.pathname);
     }
 
     login.addEventListener('submit', async (event) => {
@@ -41,16 +73,38 @@
       submitButton.disabled = true;
       showError('');
       try {
+        if (isInvite && password.value !== passwordConfirm.value) {
+          throw new Error('The passwords do not match.');
+        }
         const configResponse = await fetch('./api/config');
         const config = await configResponse.json();
         if (!config.configured) {
           throw new Error('The hosted database is not configured yet. Follow the Supabase setup steps in README.md.');
         }
+        if (isInvite) {
+          const response = await fetch(`${config.supabaseUrl}/auth/v1/user`, {
+            method: 'PUT',
+            headers: {
+              apikey: config.supabaseAnonKey,
+              Authorization: `Bearer ${inviteAccessToken}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ password: password.value })
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.msg || result.message || 'Could not set the account password.');
+          sessionStorage.setItem('bathlabine-session', JSON.stringify({
+            access_token: inviteAccessToken,
+            refresh_token: inviteRefreshToken
+          }));
+          window.location.replace('./index.html');
+          return;
+        }
         const response = await fetch(`${config.supabaseUrl}/auth/v1/token?grant_type=password`, {
           method: 'POST',
           headers: { apikey: config.supabaseAnonKey, 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            email: document.getElementById('email').value.trim(),
+            email: email.value.trim(),
             password: password.value
           })
         });

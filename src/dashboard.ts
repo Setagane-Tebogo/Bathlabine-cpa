@@ -18,6 +18,9 @@ function el<T extends HTMLElement>(id: string): T { return document.getElementBy
 const editor = el<HTMLDialogElement>('editor');
 const memberForm = el<HTMLFormElement>('memberForm');
 const paymentForm = el<HTMLFormElement>('paymentForm');
+const inviteForm = el<HTMLFormElement>('inviteForm');
+const inviteDialog = el<HTMLDialogElement>('inviteDialog');
+const inviteStatus = el<HTMLParagraphElement>('inviteStatus');
 const search = el<HTMLInputElement>('search');
 const filter = el<HTMLSelectElement>('filter');
 function formField(form: HTMLFormElement, name: string): HTMLInputElement { return form.elements.namedItem(name) as HTMLInputElement; }
@@ -75,6 +78,22 @@ async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> 
   }
   if (response.status === 401) clearSession();
   return response;
+}
+async function loadAdminControls(): Promise<void> {
+  const notice = el<HTMLParagraphElement>('adminNotice');
+  try {
+    const response = await apiFetch('./api/admin/status');
+    const result = await response.json().catch(() => ({})) as {isAdmin?:boolean;error?:string};
+    if (!response.ok) {
+      notice.textContent = result.error || 'Could not load user administration settings.';
+      notice.hidden = false;
+      return;
+    }
+    el<HTMLButtonElement>('inviteUsers').hidden = result.isAdmin !== true;
+  } catch (error) {
+    notice.textContent = error instanceof Error ? 'User administration is unavailable: '+error.message : 'User administration is unavailable.';
+    notice.hidden = false;
+  }
 }
 async function persist(): Promise<void> {
   if (!workspaceReady) {
@@ -267,6 +286,38 @@ document.querySelectorAll<HTMLButtonElement>('.nav').forEach(b=>b.onclick=()=>na
 document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach(b=>b.onclick=()=>el<HTMLDialogElement>(b.dataset.close || '').close());
 el('add').onclick = () => page==='documents' ? uploadDocument() : page==='payments' ? payment() : edit();
 search.addEventListener('input',render); filter.addEventListener('change',render);
+el<HTMLButtonElement>('inviteUsers').onclick = () => {
+  inviteForm.reset();
+  inviteStatus.hidden = true;
+  inviteDialog.showModal();
+};
+inviteForm.addEventListener('submit',async event => {
+  event.preventDefault();
+  if (!inviteForm.reportValidity()) return;
+  const submit = inviteForm.querySelector<HTMLButtonElement>('button[type="submit"]');
+  if (!submit) throw new Error('The invitation submit button is missing.');
+  submit.disabled = true;
+  inviteStatus.hidden = true;
+  try {
+    const response = await apiFetch('./api/admin/invitations',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({email:formField(inviteForm,'email').value.trim()})
+    });
+    const result = await response.json().catch(() => ({})) as {message?:string;error?:string};
+    if (!response.ok) throw new Error(result.error || result.message || 'Could not send the invitation.');
+    inviteStatus.dataset.state = 'success';
+    inviteStatus.textContent = result.message || 'Invitation sent.';
+    inviteStatus.hidden = false;
+    inviteForm.reset();
+  } catch (error) {
+    inviteStatus.dataset.state = 'error';
+    inviteStatus.textContent = error instanceof Error ? error.message : 'Could not send the invitation.';
+    inviteStatus.hidden = false;
+  } finally {
+    submit.disabled = false;
+  }
+});
 el<HTMLButtonElement>('logout').onclick = () => { void signOut(); };
 async function start(): Promise<void> {
   try {
@@ -284,6 +335,7 @@ async function start(): Promise<void> {
     }
     state = loaded;
     workspaceReady = true;
+    await loadAdminControls();
   } catch (error) {
     el('notice').textContent = error instanceof Error ? error.message : 'Could not load the hosted workspace.';
   }

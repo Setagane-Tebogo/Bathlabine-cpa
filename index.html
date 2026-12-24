@@ -29,7 +29,7 @@
     <div class="sidebar-bottom"><div class="avatar">BC</div><div><strong>CPA workspace</strong><small>Shared records</small></div></div>
   </aside>
   <main>
-    <header class="top"><span>Workspace <b>/</b> <strong id="crumb">Overview</strong></span><span class="top-actions"><span class="badge">Shared workspace</span><button class="logout" id="logout" type="button">Sign out</button></span></header>
+    <header class="top"><span>Workspace <b>/</b> <strong id="crumb">Overview</strong></span><span class="top-actions"><span class="badge">Shared workspace</span><button class="logout" id="inviteUsers" type="button" hidden>Invite user</button><button class="logout" id="logout" type="button">Sign out</button></span></header>
     <section class="intro">
       <div class="eyebrow">Community records</div>
       <h1 id="pageTitle">Member overview</h1>
@@ -56,6 +56,7 @@
       <p class="foot" id="foot"></p>
     </section>
     <p class="notice" id="notice">Only administrator-approved accounts can access shared records. Review privacy and security before storing real identity documents.</p>
+    <p class="notice" id="adminNotice" role="status" hidden></p>
   </main>
   <dialog id="editor"><form id="memberForm">
     <div class="dialog-head"><h2 id="formTitle">Add member</h2><button type="button" data-close="editor" aria-label="Close">×</button></div>
@@ -88,6 +89,13 @@
     <button class="primary" type="submit">Upload document</button>
   </form></dialog>
   <dialog id="detail"><div class="dialog-head"><h2 id="detailTitle">Member details</h2><button type="button" data-close="detail" aria-label="Close">×</button></div><div id="detailBody"></div></dialog>
+  <dialog id="inviteDialog"><form id="inviteForm">
+    <div class="dialog-head"><h2>Invite user</h2><button type="button" data-close="inviteDialog" aria-label="Close">×</button></div>
+    <p>Send an invitation link. The user will set their own password.</p>
+    <label>Email address<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+    <p class="invite-status" id="inviteStatus" role="status" aria-live="polite" hidden></p>
+    <button class="primary" type="submit">Send invitation</button>
+  </form></dialog>
   <script defer src="./dashboard.js"></script>
 </body>
 </html>

@@ -18,6 +18,9 @@ function el                       (id        )    { return document.getElementBy
 const editor = el                   ('editor');
 const memberForm = el                 ('memberForm');
 const paymentForm = el                 ('paymentForm');
+const inviteForm = el                 ('inviteForm');
+const inviteDialog = el                   ('inviteDialog');
+const inviteStatus = el                      ('inviteStatus');
 const search = el                  ('search');
 const filter = el                   ('filter');
 function formField(form                 , name        )                   { return form.elements.namedItem(name)                    ; }
@@ -75,6 +78,22 @@ async function apiFetch(url        , init              = {})                    
   }
   if (response.status === 401) clearSession();
   return response;
+}
+async function loadAdminControls()                {
+  const notice = el                      ('adminNotice');
+  try {
+    const response = await apiFetch('./api/admin/status');
+    const result = await response.json().catch(() => ({}))                                    ;
+    if (!response.ok) {
+      notice.textContent = result.error || 'Could not load user administration settings.';
+      notice.hidden = false;
+      return;
+    }
+    el                   ('inviteUsers').hidden = result.isAdmin !== true;
+  } catch (error) {
+    notice.textContent = error instanceof Error ? 'User administration is unavailable: '+error.message : 'User administration is unavailable.';
+    notice.hidden = false;
+  }
 }
 async function persist()                {
   if (!workspaceReady) {
@@ -267,6 +286,38 @@ document.querySelectorAll                   ('.nav').forEach(b=>b.onclick=()=>na
 document.querySelectorAll                   ('[data-close]').forEach(b=>b.onclick=()=>el                   (b.dataset.close || '').close());
 el('add').onclick = () => page==='documents' ? uploadDocument() : page==='payments' ? payment() : edit();
 search.addEventListener('input',render); filter.addEventListener('change',render);
+el                   ('inviteUsers').onclick = () => {
+  inviteForm.reset();
+  inviteStatus.hidden = true;
+  inviteDialog.showModal();
+};
+inviteForm.addEventListener('submit',async event => {
+  event.preventDefault();
+  if (!inviteForm.reportValidity()) return;
+  const submit = inviteForm.querySelector                   ('button[type="submit"]');
+  if (!submit) throw new Error('The invitation submit button is missing.');
+  submit.disabled = true;
+  inviteStatus.hidden = true;
+  try {
+    const response = await apiFetch('./api/admin/invitations',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({email:formField(inviteForm,'email').value.trim()})
+    });
+    const result = await response.json().catch(() => ({}))                                   ;
+    if (!response.ok) throw new Error(result.error || result.message || 'Could not send the invitation.');
+    inviteStatus.dataset.state = 'success';
+    inviteStatus.textContent = result.message || 'Invitation sent.';
+    inviteStatus.hidden = false;
+    inviteForm.reset();
+  } catch (error) {
+    inviteStatus.dataset.state = 'error';
+    inviteStatus.textContent = error instanceof Error ? error.message : 'Could not send the invitation.';
+    inviteStatus.hidden = false;
+  } finally {
+    submit.disabled = false;
+  }
+});
 el                   ('logout').onclick = () => { void signOut(); };
 async function start()                {
   try {
@@ -284,6 +335,7 @@ async function start()                {
     }
     state = loaded;
     workspaceReady = true;
+    await loadAdminControls();
   } catch (error) {
     el('notice').textContent = error instanceof Error ? error.message : 'Could not load the hosted workspace.';
   }
