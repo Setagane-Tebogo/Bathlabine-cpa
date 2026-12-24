@@ -14,12 +14,9 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:#203733;backgrou
 .mock-input:focus{outline:2px solid #56806c;outline-offset:1px;border-color:#56806c}
 .demo-button{width:100%;border:0;border-radius:5px;background:#216c52;color:#fff;padding:11px 14px;font:inherit;font-weight:600;cursor:pointer}
 .demo-button:hover{background:#17483b}
-.demo-button:focus-visible,.mode-button:focus-visible{outline:2px solid #56806c;outline-offset:2px}
+.demo-button:focus-visible{outline:2px solid #56806c;outline-offset:2px}
 .demo-button:disabled{opacity:.65;cursor:wait}
 .error:empty{display:none}
 .error{margin-top:12px!important;color:#96443b!important;font-size:13px}
-.error.success{color:#29663b!important}
 .card .note{margin-top:16px;font-size:12px}
-.mode-button{margin-top:12px;padding:0;border:0;background:none;color:#216c52;font:inherit;font-weight:600;text-align:left;cursor:pointer}
-.mode-button:hover{text-decoration:underline}
 @media(max-width:420px){.card{padding:22px}}

@@ -22,35 +22,18 @@
         <button class="demo-button" id="submitButton" type="submit">Sign in</button>
       </form>
       <p class="error" id="loginError" role="alert" aria-live="polite"></p>
-      <p class="note" id="loginNote">New accounts need approval before they can access shared records.</p>
-      <button class="mode-button" id="modeButton" type="button">Create an account</button>
+      <p class="note" id="loginNote">Accounts are created by the administrator. Contact them if you need access.</p>
     </section>
   </main>
   <script>
     const login = document.getElementById('demoLogin');
     const error = document.getElementById('loginError');
-    const modeButton = document.getElementById('modeButton');
     const password = document.getElementById('password');
     const submitButton = document.getElementById('submitButton');
-    let mode = 'signin';
 
     function showError(message) {
       error.textContent = message;
     }
-
-    modeButton.addEventListener('click', () => {
-      mode = mode === 'signin' ? 'signup' : 'signin';
-      password.minLength = mode === 'signup' ? 8 : 6;
-      password.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
-      submitButton.textContent = mode === 'signup' ? 'Create account' : 'Sign in';
-      document.getElementById('loginTitle').textContent = mode === 'signup' ? 'Create account' : 'Sign in';
-      document.getElementById('loginIntro').textContent = mode === 'signup'
-        ? 'Create an account to request access to the shared records.'
-        : 'Sign in to manage community records.';
-      modeButton.textContent = mode === 'signup' ? 'Back to sign in' : 'Create an account';
-      showError('');
-      error.classList.remove('success');
-    });
 
     login.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -63,10 +46,7 @@
         if (!config.configured) {
           throw new Error('The hosted database is not configured yet. Follow the Supabase setup steps in README.md.');
         }
-        const endpoint = mode === 'signup'
-          ? `${config.supabaseUrl}/auth/v1/signup`
-          : `${config.supabaseUrl}/auth/v1/token?grant_type=password`;
-        const response = await fetch(endpoint, {
+        const response = await fetch(`${config.supabaseUrl}/auth/v1/token?grant_type=password`, {
           method: 'POST',
           headers: { apikey: config.supabaseAnonKey, 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -77,12 +57,7 @@
         const result = await response.json();
         if (!response.ok) throw new Error(result.msg || result.message || result.error_description || 'Authentication failed.');
         if (!result.access_token) {
-          showError('Check your email to confirm the account, then ask the workspace administrator to grant access.');
-          return;
-        }
-        if (mode === 'signup') {
-          error.classList.add('success');
-          showError('Account created. Ask the workspace administrator to grant you access before signing in.');
+          showError('Sign-in did not return a session. Contact the administrator.');
           return;
         }
         sessionStorage.setItem('bathlabine-session', JSON.stringify(result));
