@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bathlabine CPA | Login preview</title>
+  <link rel="stylesheet" href="./login-preview.css">
+</head>
+<body>
+  <main class="login-layout">
+    <section class="welcome">
+      <div class="brand"><span class="mark">B</span><div><strong>Bathlabine</strong><small>CPA workspace</small></div></div>
+      <div class="welcome-copy">
+        <span class="eyebrow">COMMUNITY MANAGEMENT</span>
+        <h1>Bathlabine CPA</h1>
+        <p>Community records, documents and payments in one workspace.</p>
+      </div>
+      <small class="footer">Community workspace · Hosted sign-in</small>
+    </section>
+    <section class="form-side">
+      <div class="card">
+        <span class="pill">● &nbsp; Secure workspace</span>
+        <h2>Welcome back</h2>
+        <p id="loginIntro">Sign in to your Bathlabine workspace.</p>
+        <form class="fields" id="demoLogin">
+          <label class="field" for="email">Email address
+            <input class="mock-input" id="email" name="email" type="email" autocomplete="email" placeholder="name@example.com" required>
+          </label>
+          <label class="field" for="password">Password
+            <input class="mock-input" id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter a password" minlength="6" required>
+          </label>
+          <button class="demo-button" id="submitButton" type="submit">Sign in <span>→</span></button>
+        </form>
+        <p class="error" id="loginError" role="alert" aria-live="polite"></p>
+        <p class="note" id="loginNote">Your account is secured by Supabase authentication. Workspace access is granted by an administrator.</p>
+        <button class="mode-button" id="modeButton" type="button">Create an account</button>
+      </div>
+    </section>
+  </main>
+  <script>
+    const login = document.getElementById('demoLogin');
+    const error = document.getElementById('loginError');
+    const modeButton = document.getElementById('modeButton');
+    const password = document.getElementById('password');
+    const submitButton = document.getElementById('submitButton');
+    let mode = 'signin';
+
+    function showError(message) {
+      error.textContent = message;
+    }
+
+    modeButton.addEventListener('click', () => {
+      mode = mode === 'signin' ? 'signup' : 'signin';
+      password.minLength = mode === 'signup' ? 8 : 6;
+      password.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+      submitButton.firstChild.textContent = mode === 'signup' ? 'Create account ' : 'Sign in ';
+      document.getElementById('loginIntro').textContent = mode === 'signup'
+        ? 'Create an account for your Bathlabine workspace.'
+        : 'Sign in to your Bathlabine workspace.';
+      modeButton.textContent = mode === 'signup' ? 'Back to sign in' : 'Create an account';
+      showError('');
+      error.classList.remove('success');
+    });
+
+    login.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!login.reportValidity()) return;
+      submitButton.disabled = true;
+      showError('');
+      try {
+        const configResponse = await fetch('./api/config');
+        const config = await configResponse.json();
+        if (!config.configured) {
+          throw new Error('The hosted database is not configured yet. Follow the Supabase setup steps in README.md.');
+        }
+        const endpoint = mode === 'signup'
+          ? `${config.supabaseUrl}/auth/v1/signup`
+          : `${config.supabaseUrl}/auth/v1/token?grant_type=password`;
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { apikey: config.supabaseAnonKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('email').value.trim(),
+            password: password.value
+          })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.msg || result.message || result.error_description || 'Authentication failed.');
+        if (!result.access_token) {
+          showError('Check your email to confirm the account, then ask the workspace administrator to grant access.');
+          return;
+        }
+        if (mode === 'signup') {
+          error.classList.add('success');
+          showError('Account created. Ask the workspace administrator to grant you access before signing in.');
+          return;
+        }
+        sessionStorage.setItem('bathlabine-session', JSON.stringify(result));
+        window.location.href = './index.html';
+      } catch (requestError) {
+        showError(requestError instanceof Error ? requestError.message : 'Could not connect to authentication.');
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

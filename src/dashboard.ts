@@ -1,0 +1,292 @@
+type Doc = { name: string; data: string };
+type Member = { key: string; name: string; idNumber: string; phone: string; ward: string; paid: boolean; docs: Record<string, Doc> };
+type Payment = { key: string; member: string; amount: number | null; date: string; note: string; reversed: boolean };
+type Workspace = { members: Member[]; payments: Payment[]; revision: number };
+type AuthSession = { access_token: string; refresh_token: string };
+const today = (): string => {
+  const d = new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+};
+const uid = (): string => globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);
+let state: Workspace = {members:[],payments:[],revision:0};
+let page = 'overview';
+let editing: string | null = null;
+let busy = false;
+let workspaceReady = false;
+let authSession: AuthSession | null = null;
+function el<T extends HTMLElement>(id: string): T { return document.getElementById(id) as T; }
+const editor = el<HTMLDialogElement>('editor');
+const memberForm = el<HTMLFormElement>('memberForm');
+const paymentForm = el<HTMLFormElement>('paymentForm');
+const search = el<HTMLInputElement>('search');
+const filter = el<HTMLSelectElement>('filter');
+function formField(form: HTMLFormElement, name: string): HTMLInputElement { return form.elements.namedItem(name) as HTMLInputElement; }
+function clearSession(): void {
+  authSession = null;
+  sessionStorage.removeItem('bathlabine-session');
+  location.replace('./login-preview.html');
+}
+async function signOut(): Promise<void> {
+  const token = authSession?.access_token;
+  try {
+    if (token) {
+      const configResponse = await fetch('./api/config');
+      const config = await configResponse.json();
+      if (config.configured) {
+        const response = await fetch(`${config.supabaseUrl}/auth/v1/logout`, {
+          method:'POST',
+          headers:{apikey:config.supabaseAnonKey,Authorization:'Bearer '+token}
+        });
+        if (!response.ok) console.error('Supabase sign-out failed:',response.status);
+      }
+    }
+  } catch (error) {
+    console.error('Could not revoke the Supabase session:',error);
+  } finally {
+    clearSession();
+  }
+}
+async function refreshSession(): Promise<boolean> {
+  if (!authSession?.refresh_token) return false;
+  const configResponse = await fetch('./api/config');
+  const config = await configResponse.json();
+  if (!config.configured) return false;
+  const response = await fetch(`${config.supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: {apikey:config.supabaseAnonKey,'Content-Type':'application/json'},
+    body: JSON.stringify({refresh_token:authSession.refresh_token})
+  });
+  if (!response.ok) return false;
+  authSession = await response.json() as AuthSession;
+  sessionStorage.setItem('bathlabine-session',JSON.stringify(authSession));
+  return true;
+}
+async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  if (!authSession?.access_token) {
+    clearSession();
+    throw new Error('Sign in is required.');
+  }
+  const headers = new Headers(init.headers);
+  headers.set('Authorization','Bearer '+authSession.access_token);
+  let response = await fetch(url,{...init,headers});
+  if (response.status === 401 && await refreshSession()) {
+    headers.set('Authorization','Bearer '+authSession!.access_token);
+    response = await fetch(url,{...init,headers});
+  }
+  if (response.status === 401) clearSession();
+  return response;
+}
+async function persist(): Promise<void> {
+  if (!workspaceReady) {
+    alert('Workspace data is not available. Reload and verify your access before making changes.');
+    return;
+  }
+  if (busy) return;
+  busy = true;
+  try {
+    const response = await apiFetch('./api/workspace',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(state)});
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({})) as {message?:string;error?:string;code?:string};
+      if (response.status === 409 || problem.code === '40001') {
+        workspaceReady = false;
+        el<HTMLButtonElement>('add').disabled = true;
+      }
+      throw new Error(problem.message || problem.error || 'Database rejected the save ('+response.status+').');
+    }
+    const saved = await response.json() as {revision:number};
+    state.revision = saved.revision;
+  } catch (error) { alert(error instanceof Error ? 'Changes could not be saved: '+error.message : 'Changes could not be saved.'); }
+  finally { busy = false; render(); }
+}
+function textElement(tag: string, text: string, className = ''): HTMLElement {
+  const node = document.createElement(tag); node.textContent = text; node.className = className; return node;
+}
+function cell(row: HTMLTableRowElement, value = ''): HTMLTableCellElement { const td = row.insertCell(); td.textContent = value; return td; }
+function action(label: string, callback: () => void, extra = ''): HTMLButtonElement {
+  const b = document.createElement('button'); b.className = 'action '+extra; b.textContent = label; b.onclick = callback; return b;
+}
+function memberName(key: string): string { return state.members.find(m=>m.key===key)?.name || 'Former member'; }
+function render(): void {
+  const paid = state.members.filter(m=>m.paid).length;
+  el('total').textContent = String(state.members.length); el('paid').textContent = String(paid);
+  el('unpaid').textContent = String(state.members.length-paid);
+  const percent = state.members.length ? Math.round(paid/state.members.length*100) : 0;
+  el('percent').textContent = percent+'%'; el('bar').style.width = percent+'%';
+  el('progressText').textContent = paid+' of '+state.members.length+' members marked paid.';
+  const wards = el('wards'); wards.replaceChildren();
+  const counts = new Map<string,number>();
+  for (const m of state.members) counts.set(m.ward,(counts.get(m.ward)||0)+1);
+  for (const [ward,count] of [...counts].sort((a,b)=>b[1]-a[1]).slice(0,5)) {
+    const row = textElement('div','','ward-row'); const track = textElement('div','','track'); const bar = textElement('div','');
+    bar.style.width = (count/Math.max(1,...counts.values())*100)+'%'; track.append(bar);
+    row.append(textElement('span',ward),track,textElement('strong',String(count))); wards.append(row);
+  }
+  if (!counts.size) wards.append(textElement('p','No wards yet.'));
+  const headings = page === 'payments' ? ['Member','Date','Amount','Reference','Status'] : page === 'documents' ? ['Member','Document type','File','Action'] : ['Member','ID number','Phone','Ward','Payment','Actions'];
+  const head = el('head'); head.replaceChildren(); const hr = document.createElement('tr');
+  for (const h of headings) hr.append(textElement('th',h)); head.append(hr);
+  const rows = el<HTMLTableSectionElement>('rows'); rows.replaceChildren();
+  const q = search.value.trim().toLowerCase();
+  let count = 0;
+  if (page === 'payments') {
+    for (const p of [...state.payments].reverse()) {
+      if (![memberName(p.member),p.note,p.date].join(' ').toLowerCase().includes(q)) continue;
+      const row = rows.insertRow(); cell(row,memberName(p.member)); cell(row,p.date); cell(row,p.amount === null ? 'Not specified' : p.amount.toFixed(2));
+      cell(row,p.note || '—'); cell(row,p.reversed ? 'Reversed' : 'Recorded'); count++;
+    }
+  } else if (page === 'documents') {
+    for (const m of state.members) for (const [kind,doc] of Object.entries(m.docs)) {
+      if (![m.name,kind,doc.name].join(' ').toLowerCase().includes(q)) continue;
+      const row = rows.insertRow(); cell(row,m.name); cell(row,docLabel(kind)); cell(row,doc.name);
+      cell(row).append(action('Download',()=>download(doc))); count++;
+    }
+  } else {
+    for (const m of state.members) {
+      if (![m.name,m.idNumber,m.phone,m.ward].some(v=>v.toLowerCase().includes(q))) continue;
+      if (filter.value !== 'all' && (filter.value === 'paid') !== m.paid) continue;
+      const row = rows.insertRow(); const name = cell(row); name.className = 'member';
+      name.append(textElement('span',m.name.split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase(),'initial'),document.createTextNode(m.name));
+      cell(row,m.idNumber); cell(row,m.phone); cell(row,m.ward);
+      const status = textElement('span',m.paid ? '✓ Paid' : '◷ Unpaid','status'+(m.paid?'':' unpaid')); cell(row).append(status);
+      const actions = cell(row); const tick = document.createElement('input'); tick.type = 'checkbox'; tick.checked = m.paid;
+      tick.setAttribute('aria-label','Payment received for '+m.name); tick.onchange = () => { m.paid = tick.checked;
+        if (m.paid) state.payments.push({key:uid(),member:m.key,amount:null,date:today(),note:'Status marked paid',reversed:false});
+        else for (const p of state.payments.filter(p=>p.member===m.key)) p.reversed = true;
+        void persist();
+      };
+      actions.append(tick,' ',action('View',()=>detail(m)),action('Edit',()=>edit(m)),action('Delete',()=>{
+        if (confirm('Delete this member and their documents? Payment history will retain the member as a former member.')) {
+          state.members = state.members.filter(x=>x.key!==m.key); void persist();
+        }
+      },'delete')); count++;
+    }
+  }
+  if (!count) { const row = rows.insertRow(); const td = cell(row,'No records found.'); td.colSpan = headings.length; td.className = 'empty'; }
+  el('count').textContent = count+' records'; el('foot').textContent = 'Showing '+count+' records';
+}
+function docLabel(kind: string): string { return kind === 'idDoc' ? 'ID document' : kind === 'affidavit' ? 'Affidavit' : 'Letter'; }
+function download(doc: Doc): void {
+  const a = document.createElement('a'); a.href = doc.data; a.download = doc.name; a.click();
+}
+function detail(m: Member): void {
+  el('detailTitle').textContent = m.name;
+  const body = el('detailBody'); body.className = 'detail-list'; body.replaceChildren();
+  for (const [label,value] of [['ID number',m.idNumber],['Phone',m.phone],['Ward',m.ward],['Payment',m.paid?'Paid':'Unpaid']]) {
+    const p = textElement('p',''); p.append(textElement('strong',label+'  '),document.createTextNode(value)); body.append(p);
+  }
+  for (const kind of ['idDoc','affidavit','letter']) {
+    const p = textElement('p',''); p.append(textElement('strong',docLabel(kind)+'  '));
+    const doc = m.docs[kind]; if (doc) p.append(action(doc.name,()=>download(doc))); else p.append('Not attached');
+    body.append(p);
+  }
+  el<HTMLDialogElement>('detail').showModal();
+}
+function edit(m?: Member): void {
+  editing = m?.key || null; memberForm.reset(); el('formTitle').textContent = m ? 'Edit member' : 'Add member';
+  for (const name of ['name','idNumber','phone','ward'] as const) formField(memberForm,name).value = m?.[name] || '';
+  for (const kind of ['idDoc','affidavit','letter']) el(kind+'Name').textContent = m?.docs[kind] ? 'Current: '+m.docs[kind].name : 'No file attached';
+  editor.showModal();
+}
+function readDoc(file: File): Promise<Doc> {
+  return new Promise((resolve,reject) => {
+    const reader = new FileReader(); reader.onload = () => resolve({name:file.name,data:String(reader.result)});
+    reader.onerror = () => reject(reader.error); reader.readAsDataURL(file);
+  });
+}
+memberForm.addEventListener('submit',async event => {
+  event.preventDefault(); if (busy) return;
+  const values = {name:formField(memberForm,'name').value.trim(),idNumber:formField(memberForm,'idNumber').value.trim(),phone:formField(memberForm,'phone').value.trim(),ward:formField(memberForm,'ward').value.trim()};
+  if (Object.values(values).some(v=>!v)) return;
+  const old = state.members.find(m=>m.key===editing);
+  const docs: Record<string,Doc> = {...old?.docs};
+  try {
+    for (const kind of ['idDoc','affidavit','letter']) {
+      const file = formField(memberForm,kind).files?.[0]; if (!file) continue;
+      if (file.size > 2*1024*1024 || !/\.(pdf|jpe?g|png)$/i.test(file.name)) { alert('Choose a PDF, JPG or PNG up to 2 MB.'); return; }
+      docs[kind] = await readDoc(file);
+    }
+  } catch { alert('Could not read the selected file.'); return; }
+  if (old) Object.assign(old,values,{docs});
+  else state.members.push({key:uid(),...values,paid:false,docs});
+  editor.close(); await persist();
+});
+function payment(): void {
+  if (!state.members.length) { alert('Add a member first.'); return; }
+  paymentForm.reset(); const select = paymentForm.elements.namedItem('member') as HTMLSelectElement; select.replaceChildren();
+  for (const m of state.members) { const option = document.createElement('option'); option.value = m.key; option.textContent = m.name; select.append(option); }
+  formField(paymentForm,'date').value = today(); el<HTMLDialogElement>('paymentDialog').showModal();
+}
+const uploadForm = el<HTMLFormElement>('uploadForm');
+function uploadDocument(): void {
+  if (!state.members.length) { alert('Add a member first.'); return; }
+  uploadForm.reset();
+  const select = uploadForm.elements.namedItem('member') as HTMLSelectElement;
+  select.replaceChildren();
+  for (const m of state.members) {
+    const option = document.createElement('option'); option.value = m.key; option.textContent = m.name; select.append(option);
+  }
+  el<HTMLDialogElement>('uploadDialog').showModal();
+}
+uploadForm.addEventListener('submit',async event => {
+  event.preventDefault(); if (busy) return;
+  const member = state.members.find(m=>m.key===formField(uploadForm,'member').value);
+  const kind = formField(uploadForm,'kind').value;
+  const file = formField(uploadForm,'document').files?.[0];
+  if (!member || !file) return;
+  if (file.size > 2*1024*1024 || !/\.(pdf|jpe?g|png)$/i.test(file.name)) {
+    alert('Choose a PDF, JPG or PNG up to 2 MB.'); return;
+  }
+  if (member.docs[kind] && !confirm('Replace the existing document for this member?')) return;
+  try {
+    const doc = await readDoc(file);
+    member.docs[kind] = doc;
+    el<HTMLDialogElement>('uploadDialog').close();
+    await persist();
+  } catch { alert('Could not read the selected file.'); }
+});
+paymentForm.addEventListener('submit',event => {
+  event.preventDefault(); if (busy) return;
+  const member = formField(paymentForm,'member').value; const m = state.members.find(x=>x.key===member); if (!m) return;
+  state.payments.push({key:uid(),member,amount:Number(formField(paymentForm,'amount').value),date:formField(paymentForm,'date').value,note:formField(paymentForm,'note').value.trim(),reversed:false});
+  m.paid = true; el<HTMLDialogElement>('paymentDialog').close(); void persist();
+});
+function navigate(next: string): void {
+  page = next; const title = next[0].toUpperCase()+next.slice(1);
+  document.querySelectorAll<HTMLButtonElement>('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===next));
+  el('crumb').textContent = title; el('pageTitle').textContent = next==='overview' ? 'Member overview' : title;
+  el('subtitle').textContent = next==='payments' ? 'Review payment records and collection activity.' : next==='documents' ? 'Browse member document attachments.' : 'Your community records and payment activity at a glance.';
+  el('stats').hidden = next!=='overview'; el('insights').hidden = next!=='overview';
+  el('panelTitle').textContent = next==='payments' ? 'Payment history' : next==='documents' ? 'Document library' : 'Member directory';
+  el('panelDesc').textContent = next==='payments' ? 'Recorded payments and status changes.' : next==='documents' ? 'Files attached to member records.' : 'Browse and manage community records.';
+  const add = el<HTMLButtonElement>('add'); add.hidden = false; add.textContent = next==='documents' ? '＋ Upload document' : next==='payments' ? '＋ Record payment' : '＋ Add member';
+  add.disabled = !workspaceReady;
+  filter.hidden = next==='payments' || next==='documents'; filter.value = 'all'; search.value = '';
+  search.placeholder = 'Search '+(next==='payments'?'payments':next==='documents'?'documents':'members'); render();
+}
+document.querySelectorAll<HTMLButtonElement>('.nav').forEach(b=>b.onclick=()=>navigate(b.dataset.page || 'overview'));
+document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach(b=>b.onclick=()=>el<HTMLDialogElement>(b.dataset.close || '').close());
+el('add').onclick = () => page==='documents' ? uploadDocument() : page==='payments' ? payment() : edit();
+search.addEventListener('input',render); filter.addEventListener('change',render);
+el<HTMLButtonElement>('logout').onclick = () => { void signOut(); };
+async function start(): Promise<void> {
+  try {
+    const saved = sessionStorage.getItem('bathlabine-session');
+    if (!saved) { clearSession(); return; }
+    authSession = JSON.parse(saved) as AuthSession;
+    const response = await apiFetch('./api/workspace');
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({})) as {message?:string;error?:string};
+      throw new Error(problem.message || problem.error || 'Could not load hosted data ('+response.status+').');
+    }
+    const loaded = await response.json() as Workspace;
+    if (!Array.isArray(loaded.members) || !Array.isArray(loaded.payments) || !Number.isInteger(loaded.revision)) {
+      throw new Error('The database returned invalid workspace data.');
+    }
+    state = loaded;
+    workspaceReady = true;
+  } catch (error) {
+    el('notice').textContent = error instanceof Error ? error.message : 'Could not load the hosted workspace.';
+  }
+  navigate('overview');
+}
+void start();

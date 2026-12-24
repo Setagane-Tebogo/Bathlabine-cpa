@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: bathlabine-cpa-test
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: node serve.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 24.13.1
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false

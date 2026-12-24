@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bathlabine CPA | Community workspace</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 9h18m-5 5h5"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v6h5M9 13h7m-7 4h7"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+  </svg>
+  <aside class="sidebar">
+    <div class="brand"><div class="mark">B</div><div><strong>Bathlabine</strong><small>CPA workspace</small></div></div>
+    <div class="nav-label">WORKSPACE</div>
+    <nav aria-label="Main navigation">
+      <button class="nav active" data-page="overview"><svg><use href="#i-grid"/></svg> Overview</button>
+      <button class="nav" data-page="members"><svg><use href="#i-users"/></svg> Members</button>
+      <button class="nav" data-page="payments"><svg><use href="#i-wallet"/></svg> Payments</button>
+      <button class="nav" data-page="documents"><svg><use href="#i-file"/></svg> Documents</button>
+    </nav>
+    <div class="sidebar-bottom"><div class="avatar">BC</div><div><strong>CPA workspace</strong><small>Hosted workspace</small></div></div>
+  </aside>
+  <main>
+    <header class="top"><span>Workspace <b>/</b> <strong id="crumb">Overview</strong></span><span class="top-actions"><span class="badge">● &nbsp; Hosted workspace</span><button class="logout" id="logout" type="button">Sign out</button></span></header>
+    <section class="intro">
+      <div class="eyebrow">COMMUNITY MANAGEMENT</div>
+      <h1 id="pageTitle">Member overview</h1>
+      <p id="subtitle">Your community records and payment activity at a glance.</p>
+      <button class="primary" id="add">＋ Add member</button>
+    </section>
+    <section class="stats" id="stats" aria-label="Community statistics">
+      <article><span class="stat-icon"><svg><use href="#i-users"/></svg></span><div><small>Total members</small><strong id="total">0</strong></div></article>
+      <article><span class="stat-icon green"><svg><use href="#i-check"/></svg></span><div><small>Paid members</small><strong id="paid">0</strong></div></article>
+      <article><span class="stat-icon amber"><svg><use href="#i-clock"/></svg></span><div><small>Unpaid members</small><strong id="unpaid">0</strong></div></article>
+    </section>
+    <section class="insights" id="insights">
+      <article class="insight"><div class="section-label">PAYMENT OVERVIEW</div><h2>Collection progress</h2>
+        <div class="progress-line"><strong id="percent">0%</strong><span>members paid</span></div>
+        <div class="track"><div id="bar"></div></div><p id="progressText"></p>
+      </article>
+      <article class="insight"><div class="section-label">COMMUNITY BREAKDOWN</div><h2>Members by ward</h2><div id="wards"></div></article>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><div><h2 id="panelTitle">Member directory</h2><p id="panelDesc">Browse and manage community records.</p></div><span class="count" id="count"></span></div>
+      <div class="filters"><label class="search"><svg><use href="#i-search"/></svg><input id="search" placeholder="Search members" aria-label="Search records"></label>
+      <select id="filter" aria-label="Payment status"><option value="all">All statuses</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option></select></div>
+      <div class="table-wrap"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+      <p class="foot" id="foot"></p>
+    </section>
+    <p class="notice" id="notice">Shared hosted workspace · Only administrator-approved accounts can access these records. Review privacy and security before storing real identity documents.</p>
+  </main>
+  <dialog id="editor"><form id="memberForm">
+    <div class="dialog-head"><h2 id="formTitle">Add member</h2><button type="button" data-close="editor" aria-label="Close">×</button></div>
+    <div class="form-grid">
+      <label class="full">Full name<input name="name" required maxlength="100"></label>
+      <label>ID number<input name="idNumber" required maxlength="40"></label>
+      <label>Phone<input name="phone" required maxlength="40"></label>
+      <label class="full">Ward<input name="ward" required maxlength="80"></label>
+      <label class="full">ID document<input name="idDoc" type="file" accept=".pdf,.jpg,.jpeg,.png"><small id="idDocName"></small></label>
+      <label class="full">Affidavit<input name="affidavit" type="file" accept=".pdf,.jpg,.jpeg,.png"><small id="affidavitName"></small></label>
+      <label class="full">Letter<input name="letter" type="file" accept=".pdf,.jpg,.jpeg,.png"><small id="letterName"></small></label>
+    </div>
+    <p class="hint">Sample files only. Maximum 2 MB per file.</p>
+    <button class="primary" type="submit">Save member</button>
+  </form></dialog>
+  <dialog id="paymentDialog"><form id="paymentForm">
+    <div class="dialog-head"><h2>Record payment</h2><button type="button" data-close="paymentDialog" aria-label="Close">×</button></div>
+    <label>Member<select name="member" required></select></label>
+    <label>Amount<input name="amount" type="number" min="0.01" step="0.01" required></label>
+    <label>Date<input name="date" type="date" required></label>
+    <label>Reference or note<input name="note" maxlength="120"></label>
+    <button class="primary" type="submit">Save payment</button>
+  </form></dialog>
+  <dialog id="uploadDialog"><form id="uploadForm">
+    <div class="dialog-head"><h2>Upload document</h2><button type="button" data-close="uploadDialog" aria-label="Close">×</button></div>
+    <label>Member<select name="member" required></select></label>
+    <label>Document type<select name="kind" required><option value="idDoc">ID document</option><option value="affidavit">Affidavit</option><option value="letter">Letter</option></select></label>
+    <label>Choose file<input name="document" type="file" accept=".pdf,.jpg,.jpeg,.png" required></label>
+    <p class="hint">PDF, JPG or PNG, up to 2 MB. Uploading replaces the existing file of this type for the selected member.</p>
+    <button class="primary" type="submit">Upload document</button>
+  </form></dialog>
+  <dialog id="detail"><div class="dialog-head"><h2 id="detailTitle">Member details</h2><button type="button" data-close="detail" aria-label="Close">×</button></div><div id="detailBody"></div></dialog>
+  <script defer src="./dashboard.js"></script>
+</body>
+</html>
