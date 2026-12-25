@@ -206,7 +206,14 @@ async function persist()                {
 function textElement(tag        , text        , className = '')              {
   const node = document.createElement(tag); node.textContent = text; node.className = className; return node;
 }
-function cell(row                     , value = '')                       { const td = row.insertCell(); td.textContent = value; return td; }
+function cell(row                     , value = '')                       {
+  const index = row.cells.length;
+  const td = row.insertCell();
+  td.textContent = value;
+  const heading = row.closest('table')?.tHead?.rows[0]?.cells[index];
+  if (heading) td.dataset.label = heading.textContent || '';
+  return td;
+}
 function action(label        , callback            , extra = '')                    {
   const b = document.createElement('button'); b.className = 'action '+extra; b.textContent = label; b.onclick = callback; return b;
 }

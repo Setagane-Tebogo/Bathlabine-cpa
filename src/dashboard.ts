@@ -206,7 +206,14 @@ async function persist(): Promise<void> {
 function textElement(tag: string, text: string, className = ''): HTMLElement {
   const node = document.createElement(tag); node.textContent = text; node.className = className; return node;
 }
-function cell(row: HTMLTableRowElement, value = ''): HTMLTableCellElement { const td = row.insertCell(); td.textContent = value; return td; }
+function cell(row: HTMLTableRowElement, value = ''): HTMLTableCellElement {
+  const index = row.cells.length;
+  const td = row.insertCell();
+  td.textContent = value;
+  const heading = row.closest('table')?.tHead?.rows[0]?.cells[index];
+  if (heading) td.dataset.label = heading.textContent || '';
+  return td;
+}
 function action(label: string, callback: () => void, extra = ''): HTMLButtonElement {
   const b = document.createElement('button'); b.className = 'action '+extra; b.textContent = label; b.onclick = callback; return b;
 }

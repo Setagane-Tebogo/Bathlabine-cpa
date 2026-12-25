@@ -21,3 +21,12 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:#203733;backgrou
 .error{margin-top:12px!important;color:#96443b!important;font-size:13px}
 .card .note{margin-top:16px;font-size:12px}
 @media(max-width:420px){.card{padding:22px}}
+
+@media(max-width:420px){
+  .login-page{align-items:start;padding:16px 10px}
+  .card{padding:20px 16px;border-radius:6px}
+  .brand{margin-bottom:20px}
+  .card h1{font-size:25px}
+  .mock-input,.demo-button{min-height:44px;font-size:16px}
+  .field{margin:12px 0}
+}

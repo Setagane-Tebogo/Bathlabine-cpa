@@ -63,3 +63,92 @@ h1{font-size:clamp(28px,3vw,34px);font-weight:650;letter-spacing:-.4px}
 .confirm-actions .primary.danger:hover{background:#7d342e}
 .form-status{margin:10px 0;color:#96443b;font-size:13px}
 .form-status[hidden]{display:none}
+
+/* Phone and small-tablet layout */
+@media(max-width:950px){
+  body{display:block}
+  .sidebar{
+    position:sticky;top:0;z-index:30;width:100%;min-height:0;
+    padding:10px 12px;flex-direction:row;align-items:center;gap:8px;
+  }
+  .sidebar nav{width:100%;display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .sidebar nav::-webkit-scrollbar{display:none}
+  .nav{flex:0 0 auto;white-space:nowrap;padding:8px 10px}
+  main{width:100%;padding:0 16px 24px}
+  .top{position:relative;height:58px}
+  .top-actions{gap:6px}
+  .badge{display:none}
+  .intro-actions{gap:6px}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .stats article{min-width:0}
+  .insights{grid-template-columns:1fr 1fr}
+  dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+}
+
+@media(max-width:700px){
+  .brand{min-height:34px}
+  main{padding:0 12px 20px}
+  h1{font-size:28px}
+  .top{height:52px}
+  .top>span:first-child{max-width:calc(100% - 76px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .logout{padding:8px 9px}
+  .intro{padding:18px 0}
+  .intro-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}
+  .intro-actions button{width:100%;min-height:44px;padding:10px 8px}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:12px}
+  .stats article{padding:10px 8px;text-align:center}
+  .stats small{font-size:10px;line-height:1.25}
+  .stats strong{font-size:21px;margin-top:3px}
+  .insights{grid-template-columns:1fr;gap:12px;margin-bottom:12px}
+  .insight{padding:16px}
+  .panel-head{padding:16px 14px 12px}
+  .panel-head p{font-size:13px}
+  .filters{padding:0 14px 12px}
+  .filters select{width:100%;min-height:44px}
+  .search{min-height:44px}
+  .search input{font-size:16px}
+  .table-wrap{overflow:visible;padding:0 10px 10px}
+  table,tbody,tr,td{display:block;width:100%}
+  table{white-space:normal;font-size:13px}
+  thead{display:none}
+  tbody{display:grid;gap:10px}
+  tbody tr{border:1px solid #e1e8e3;border-radius:6px;background:#fff;padding:5px 10px}
+  th,td{border:0;padding:9px 2px}
+  td{display:grid;grid-template-columns:minmax(96px,38%) 1fr;align-items:start;gap:10px;border-bottom:1px solid #edf1ee}
+  td:last-child{border-bottom:0}
+  td::before{content:attr(data-label);font-size:11px;font-weight:700;color:#61746b;text-transform:uppercase;letter-spacing:.3px;padding-top:2px}
+  td.member{display:grid}
+  td.member::before{display:block}
+  td.member .initial{display:inline-grid}
+  td.empty{display:block;text-align:center}
+  td.empty::before{display:none}
+  .status{justify-self:start}
+  .action{min-height:36px;padding:7px 9px;margin:2px 4px 2px 0}
+  .user-actions{display:flex;flex-wrap:wrap}
+  .pagination{justify-content:center;flex-wrap:wrap;padding:8px 14px}
+  .pagination .action{min-width:88px}
+  .foot,.user-list-status{padding-left:14px;padding-right:14px}
+  .notice{font-size:12px}
+  .ward-row{grid-template-columns:minmax(56px,1fr) 1.4fr 24px}
+  dialog{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);padding:18px 16px}
+  .dialog-head{position:sticky;top:-18px;z-index:2;background:white;padding:2px 0 10px}
+  .dialog-head button{min-width:44px;min-height:44px}
+  .form-grid{grid-template-columns:1fr}
+  .full{grid-column:auto}
+  form label{font-size:15px}
+  form label input,form label select{min-height:44px;font-size:16px}
+  form .primary{min-height:44px}
+  .member-picker-results{position:relative;top:5px;max-height:220px}
+  .confirm-actions{display:grid;grid-template-columns:1fr 1fr}
+  .confirm-actions button{min-height:44px}
+  .app-feedback{font-size:13px;margin:8px 0}
+}
+
+@media(max-width:380px){
+  .brand strong{font-size:18px}
+  .nav{font-size:13px}
+  .top>span:first-child b{display:none}
+  .top>span:first-child{max-width:calc(100% - 68px)}
+  .logout{font-size:12px}
+  td{grid-template-columns:minmax(82px,42%) 1fr}
+}
